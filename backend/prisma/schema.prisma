@@ -1,0 +1,546 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+model User {
+  id            String        @id @default(uuid())
+  username      String        @unique
+  passwordHash  String
+  displayName   String
+  email         String?
+  phone         String?
+  status        String        @default("ACTIVE")
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  roles         UserRole[]
+  auditLogs     AuditLog[]
+}
+
+model Role {
+  id          String        @id @default(uuid())
+  code        String        @unique
+  name        String
+  description String?
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  users       UserRole[]
+  permissions RolePermission[]
+}
+
+model Permission {
+  id          String           @id @default(uuid())
+  code        String           @unique
+  name        String
+  module      String
+  description String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  roles       RolePermission[]
+}
+
+model UserRole {
+  userId    String
+  roleId    String
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+}
+
+model RolePermission {
+  roleId       String
+  permissionId String
+  createdAt    DateTime @default(now())
+
+  role         Role     @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission   Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+}
+
+model Customer {
+  id            String        @id @default(uuid())
+  code          String        @unique
+  name          String
+  contactName   String?
+  phone         String?
+  email         String?
+  address       String?
+  status        String        @default("ACTIVE")
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  rfqs          Rfq[]
+  salesOrders   SalesOrder[]
+}
+
+model Supplier {
+  id            String               @id @default(uuid())
+  code          String               @unique
+  name          String
+  type          String?
+  contactName   String?
+  phone         String?
+  email         String?
+  address       String?
+  status        String               @default("ACTIVE")
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+
+  purchaseOrders PurchaseOrder[]
+  outsourcingOrders OutsourcingOrder[]
+}
+
+model Material {
+  id            String        @id @default(uuid())
+  code          String        @unique
+  name          String
+  materialType  String
+  specification String?
+  unit          String
+  status        String        @default("ACTIVE")
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  materialLots  MaterialLot[]
+  productBOMs   ProductBOM[]
+  purchaseOrderItems PurchaseOrderItem[]
+}
+
+model MaterialLot {
+  id            String               @id @default(uuid())
+  lotNo         String               @unique
+  materialId    String
+  quantity      Decimal
+  unit          String
+  location      String?
+  status        String               @default("INSTOCK")
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+
+  material      Material             @relation(fields: [materialId], references: [id])
+  transactions  InventoryTransaction[]
+}
+
+model Equipment {
+  id            String        @id @default(uuid())
+  code          String        @unique
+  name          String
+  type          String
+  model         String?
+  manufacturer  String?
+  status        String        @default("ACTIVE")
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  workOrders    WorkOrder[]
+}
+
+model Employee {
+  id            String        @id @default(uuid())
+  employeeNo    String        @unique
+  name          String
+  department    String
+  position      String
+  status        String        @default("ACTIVE")
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  workOrders    WorkOrder[]
+}
+
+model Product {
+  id            String        @id @default(uuid())
+  code          String        @unique
+  name          String
+  description   String?
+  status        String        @default("ACTIVE")
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  revisions     ProductRevision[]
+  productBOMs   ProductBOM[]
+  salesOrders   SalesOrder[]
+  quotes        Quote[]
+  workOrders    WorkOrder[]
+}
+
+model ProductRevision {
+  id            String        @id @default(uuid())
+  productId     String
+  revisionNo    String
+  description   String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  product       Product       @relation(fields: [productId], references: [id])
+}
+
+model ProductBOM {
+  id            String        @id @default(uuid())
+  productId     String
+  materialId    String
+  quantity      Decimal
+  unit          String
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  product       Product       @relation(fields: [productId], references: [id])
+  material      Material      @relation(fields: [materialId], references: [id])
+}
+
+model Rfq {
+  id            String        @id @default(uuid())
+  rfqNo         String        @unique
+  customerId    String
+  subject       String
+  productName   String
+  drawingNo     String?
+  drawingRevision String?
+  quantity      Decimal
+  requiredDate  DateTime?
+  description   String?
+  status        String        @default("DRAFT")
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  customer      Customer      @relation(fields: [customerId], references: [id])
+  quotes        Quote[]
+  reviews       RfqReview[]
+}
+
+model RfqReview {
+  id            String        @id @default(uuid())
+  rfqId         String
+  department    String
+  reviewerId    String
+  result        String
+  riskLevel     String?
+  comments      String?
+  createdAt     DateTime      @default(now())
+
+  rfq           Rfq           @relation(fields: [rfqId], references: [id])
+}
+
+model Quote {
+  id            String        @id @default(uuid())
+  quoteNo       String        @unique
+  rfqId         String
+  productId     String?
+  unitPrice     Decimal       @default(0)
+  quantity      Decimal       @default(0)
+  materialCost  Decimal       @default(0)
+  machiningCost Decimal       @default(0)
+  outsourcingCost Decimal     @default(0)
+  inspectionCost Decimal      @default(0)
+  toolingCost   Decimal       @default(0)
+  overheadCost  Decimal       @default(0)
+  profit        Decimal       @default(0)
+  totalAmount   Decimal
+  validUntil    DateTime?
+  status        String        @default("DRAFT")
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  rfq           Rfq           @relation(fields: [rfqId], references: [id])
+  product       Product?      @relation(fields: [productId], references: [id])
+  salesOrders   SalesOrder[]
+}
+
+model SalesOrder {
+  id               String        @id @default(uuid())
+  orderNo          String        @unique
+  customerId       String
+  customerPoNo     String?
+  productId        String?
+  productRevisionId String?
+  quoteId          String?
+  quantity         Decimal
+  unitPrice        Decimal
+  totalAmount      Decimal
+  deliveryDate     DateTime?
+  requiredDate     DateTime?
+  paymentTerms     String?
+  deliveryAddress  String?
+  status           String        @default("PENDING")
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  customer         Customer      @relation(fields: [customerId], references: [id])
+  product          Product?      @relation(fields: [productId], references: [id])
+  quote            Quote?        @relation(fields: [quoteId], references: [id])
+  workOrders       WorkOrder[]
+  productionOrders ProductionOrder[]
+  shipments        Shipment[]
+  invoices         Invoice[]
+}
+
+model ProductionOrder {
+  id               String               @id @default(uuid())
+  productionNo     String               @unique
+  salesOrderId     String
+  productId        String?
+  productRevisionId String?
+  plannedQty       Decimal
+  actualQty        Decimal              @default(0)
+  plannedStart     DateTime?
+  plannedEnd       DateTime?
+  actualStart      DateTime?
+  actualEnd        DateTime?
+  status           String               @default("CREATED")
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+
+  salesOrder       SalesOrder           @relation(fields: [salesOrderId], references: [id])
+  workOrders       WorkOrder[]
+}
+
+model WorkOrder {
+  id            String               @id @default(uuid())
+  workOrderNo   String               @unique
+  productionOrderId String?
+  salesOrderId  String?
+  productId     String
+  operationNo   String
+  operationName String
+  sequenceNo    Decimal              @default(0)
+  quantity      Decimal
+  plannedQty    Decimal              @default(0)
+  goodQty       Decimal              @default(0)
+  defectQty     Decimal              @default(0)
+  completedQty  Decimal              @default(0)
+  status        String               @default("PENDING")
+  equipmentId   String?
+  employeeId    String?
+  operatorId    String?
+  scheduledStart DateTime?
+  scheduledEnd  DateTime?
+  actualStart   DateTime?
+  actualEnd     DateTime?
+  startedAt     DateTime?
+  completedAt   DateTime?
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+
+  productionOrder ProductionOrder?    @relation(fields: [productionOrderId], references: [id])
+  salesOrder    SalesOrder?          @relation(fields: [salesOrderId], references: [id])
+  product       Product              @relation(fields: [productId], references: [id])
+  equipment     Equipment?           @relation(fields: [equipmentId], references: [id])
+  employee      Employee?            @relation(fields: [employeeId], references: [id])
+  qualityRecords QualityRecord[]
+  inspectionRecords InspectionRecord[] @relation("WorkOrderInspectionRecords")
+  outsourcingOrders OutsourcingOrder[]
+  reports       ProductionReport[]
+}
+
+model ProductionReport {
+  id            String        @id @default(uuid())
+  workOrderId   String
+  operatorId    String?
+  equipmentId   String?
+  goodQty       Decimal
+  defectQty     Decimal
+  remarks       String?
+  createdAt     DateTime      @default(now())
+
+  workOrder     WorkOrder     @relation(fields: [workOrderId], references: [id])
+}
+
+model QualityRecord {
+  id            String        @id @default(uuid())
+  workOrderId   String
+  inspectionType String
+  result        String
+  inspector     String?
+  inspectedAt   DateTime?
+  notes         String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  workOrder     WorkOrder     @relation(fields: [workOrderId], references: [id])
+}
+
+model InspectionRecord {
+  id            String        @id @default(uuid())
+  inspectionNo  String        @unique
+  sourceType    String
+  sourceId      String
+  workOrderId   String?
+  inspectionType String
+  inspectorId   String
+  result        String        @default("PENDING")
+  remarks       String?
+  inspectedAt   DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  workOrder     WorkOrder?    @relation("WorkOrderInspectionRecords", fields: [workOrderId], references: [id])
+  defects       Defect[]
+}
+
+model Defect {
+  id                  String        @id @default(uuid())
+  inspectionRecordId  String
+  defectCode          String
+  description         String
+  quantity            Decimal
+  severity            String?
+  createdAt           DateTime      @default(now())
+
+  inspectionRecord    InspectionRecord @relation(fields: [inspectionRecordId], references: [id])
+}
+
+model EngineeringDocument {
+  id            String   @id @default(uuid())
+  documentNo   String   @unique
+  name         String
+  type         String
+  productId    String?
+  filePath     String
+  version      String
+  status       String   @default("ACTIVE")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Nonconformance {
+  id              String        @id @default(uuid())
+  ncrNo           String        @unique
+  sourceType      String
+  sourceId        String
+  description     String
+  responsibleDept String?
+  disposition     String?
+  status          String        @default("OPEN")
+  closedAt        DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+}
+
+model PurchaseOrder {
+  id            String        @id @default(uuid())
+  poNo          String        @unique
+  supplierId    String
+  requiredDate  DateTime?
+  status        String        @default("PENDING")
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  supplier      Supplier      @relation(fields: [supplierId], references: [id])
+  items         PurchaseOrderItem[]
+}
+
+model PurchaseOrderItem {
+  id               String        @id @default(uuid())
+  purchaseOrderId  String
+  materialId       String
+  quantity         Decimal
+  unitPrice        Decimal
+  receivedQty      Decimal       @default(0)
+  createdAt        DateTime      @default(now())
+
+  purchaseOrder    PurchaseOrder @relation(fields: [purchaseOrderId], references: [id])
+  material         Material      @relation(fields: [materialId], references: [id])
+}
+
+model OutsourcingOrder {
+  id            String        @id @default(uuid())
+  orderNo       String        @unique
+  workOrderId   String?
+  supplierId    String
+  description   String?
+  status        String        @default("PENDING")
+  estimatedCost Decimal
+  actualCost    Decimal?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  workOrder     WorkOrder?    @relation(fields: [workOrderId], references: [id])
+  supplier      Supplier      @relation(fields: [supplierId], references: [id])
+  documents     OutsourcingDocument[]
+}
+
+model OutsourcingDocument {
+  id                  String        @id @default(uuid())
+  outsourcingOrderId  String
+  documentType        String
+  documentNo          String
+  fileName            String
+  filePath            String
+  isRequired          Boolean       @default(false)
+  isUploaded          Boolean       @default(false)
+  fileObjectId        String?
+  uploadedBy          String?
+  uploadedAt          DateTime      @default(now())
+
+  outsourcingOrder    OutsourcingOrder @relation(fields: [outsourcingOrderId], references: [id])
+}
+
+model InventoryTransaction {
+  id            String        @id @default(uuid())
+  transactionNo String        @unique
+  type          String
+  materialLotId String
+  quantity      Decimal
+  location      String?
+  notes         String?
+  createdAt     DateTime      @default(now())
+
+  materialLot   MaterialLot   @relation(fields: [materialLotId], references: [id])
+}
+
+model Shipment {
+  id            String        @id @default(uuid())
+  shipmentNo    String        @unique
+  salesOrderId  String
+  trackingNo    String?
+  logisticsNo   String?
+  remarks       String?
+  status        String        @default("PREPARING")
+  shippedAt     DateTime?
+  signedAt      DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  salesOrder    SalesOrder    @relation(fields: [salesOrderId], references: [id])
+}
+
+model Invoice {
+  id            String        @id @default(uuid())
+  invoiceNo     String        @unique
+  salesOrderId  String?
+  amount        Decimal
+  taxAmount     Decimal
+  totalAmount   Decimal
+  status        String        @default("UNPAID")
+  dueDate       DateTime?
+  paidAt        DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  salesOrder    SalesOrder?   @relation(fields: [salesOrderId], references: [id])
+}
+
+model AuditLog {
+  id            String   @id @default(uuid())
+  userId        String
+  action        String
+  targetType    String
+  targetId      String
+  oldValue      String?
+  newValue      String?
+  ipAddress     String?
+  createdAt     DateTime @default(now())
+
+  user          User     @relation(fields: [userId], references: [id])
+}

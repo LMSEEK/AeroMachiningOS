@@ -1,0 +1,200 @@
+<template>
+  <el-container class="layout-container">
+    <el-aside width="200px" class="aside">
+      <div class="logo">
+        <h3>AeroMachiningOS</h3>
+      </div>
+      <el-menu
+        :default-active="activeMenu"
+        router
+        class="menu"
+        background-color="#304156"
+        text-color="#bfcbd9"
+        active-text-color="#409EFF"
+      >
+        <el-menu-item index="/">
+          <el-icon><HomeFilled /></el-icon>
+          <span>首页</span>
+        </el-menu-item>
+
+        <el-sub-menu index="master-data">
+          <template #title>
+            <el-icon><FolderOpened /></el-icon>
+            <span>主数据</span>
+          </template>
+          <el-menu-item index="/master-data/customers">客户管理</el-menu-item>
+          <el-menu-item index="/master-data/materials">物料管理</el-menu-item>
+          <el-menu-item index="/master-data/equipment">设备管理</el-menu-item>
+          <el-menu-item index="/master-data/suppliers">供应商管理</el-menu-item>
+          <el-menu-item index="/master-data/products">产品管理</el-menu-item>
+        </el-sub-menu>
+
+        <el-sub-menu index="sales">
+          <template #title>
+            <el-icon><Sell /></el-icon>
+            <span>销售</span>
+          </template>
+          <el-menu-item index="/rfqs">询价管理</el-menu-item>
+          <el-menu-item index="/quotes">报价管理</el-menu-item>
+          <el-menu-item index="/sales-orders">销售订单</el-menu-item>
+        </el-sub-menu>
+
+        <el-sub-menu index="production">
+          <template #title>
+            <el-icon><Setting /></el-icon>
+            <span>生产</span>
+          </template>
+          <el-menu-item index="/production">生产订单</el-menu-item>
+          <el-menu-item index="/quality">质量管理</el-menu-item>
+        </el-sub-menu>
+
+        <el-sub-menu index="supply">
+          <template #title>
+            <el-icon><Shop /></el-icon>
+            <span>供应链</span>
+          </template>
+          <el-menu-item index="/inventory">库存管理</el-menu-item>
+          <el-menu-item index="/purchase">采购管理</el-menu-item>
+          <el-menu-item index="/outsourcing">外协管理</el-menu-item>
+        </el-sub-menu>
+
+        <el-sub-menu index="logistics">
+          <template #title>
+            <el-icon><Vehicle /></el-icon>
+            <span>物流</span>
+          </template>
+          <el-menu-item index="/shipments">发货管理</el-menu-item>
+        </el-sub-menu>
+
+        <el-menu-item index="/finance">
+          <el-icon><Money /></el-icon>
+          <span>财务</span>
+        </el-menu-item>
+      </el-menu>
+    </el-aside>
+
+    <el-container>
+      <el-header class="header">
+        <div class="header-left">
+          <el-breadcrumb separator="/">
+            <el-breadcrumb-item :to="{ path: '/' }">首页</el-breadcrumb-item>
+            <el-breadcrumb-item v-if="currentRoute">{{ currentRoute }}</el-breadcrumb-item>
+          </el-breadcrumb>
+        </div>
+        <div class="header-right">
+          <el-dropdown @command="handleCommand">
+            <span class="user-info">
+              <el-icon><User /></el-icon>
+              {{ userStore.userInfo?.displayName || userStore.userInfo?.username }}
+            </span>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item command="profile">个人中心</el-dropdown-item>
+                <el-dropdown-item command="logout" divided>退出登录</el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
+        </div>
+      </el-header>
+
+      <el-main class="main">
+        <router-view />
+      </el-main>
+    </el-container>
+  </el-container>
+</template>
+
+<script setup lang="ts">
+import { computed } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { useUserStore } from '../stores/user'
+import { ElMessage } from 'element-plus'
+
+const route = useRoute()
+const router = useRouter()
+const userStore = useUserStore()
+
+const activeMenu = computed(() => route.path)
+
+const currentRoute = computed(() => {
+  const name = route.name as string
+  const routeMap: Record<string, string> = {
+    Dashboard: '首页',
+    Customers: '客户管理',
+    Materials: '物料管理',
+    Equipment: '设备管理',
+    Suppliers: '供应商管理',
+    Products: '产品管理',
+    Rfqs: '询价管理',
+    Quotes: '报价管理',
+    SalesOrders: '销售订单',
+    Production: '生产订单',
+    Quality: '质量管理',
+    Inventory: '库存管理',
+    Purchase: '采购管理',
+    Outsourcing: '外协管理',
+    Shipments: '发货管理',
+    Finance: '财务管理',
+  }
+  return routeMap[name] || ''
+})
+
+async function handleCommand(command: string) {
+  if (command === 'logout') {
+    await userStore.logout()
+    ElMessage.success('已退出登录')
+    router.push('/login')
+  } else if (command === 'profile') {
+    ElMessage.info('个人中心功能开发中')
+  }
+}
+</script>
+
+<style scoped>
+.layout-container {
+  height: 100vh;
+}
+.aside {
+  background-color: #304156;
+}
+.logo {
+  height: 60px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #2b3a4d;
+}
+.logo h3 {
+  color: #fff;
+  margin: 0;
+  font-size: 16px;
+}
+.menu {
+  border-right: none;
+}
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background-color: #fff;
+  border-bottom: 1px solid #e6e6e6;
+}
+.header-left {
+  display: flex;
+  align-items: center;
+}
+.header-right {
+  display: flex;
+  align-items: center;
+}
+.user-info {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+.main {
+  background-color: #f0f2f5;
+  padding: 20px;
+}
+</style>
