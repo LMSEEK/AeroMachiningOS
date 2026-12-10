@@ -373,4 +373,261 @@ describe('ShipmentService', () => {
       expect(result.success).toBe(true);
     });
   });
+
+  describe('findShipments', () => {
+    it('按销售订单与状态过滤', async () => {
+      const prisma: any = { shipment: { findMany: jest.fn().mockResolvedValue([]) } };
+      const { svc } = makeService(prisma);
+      await svc.findShipments('so1', 'READY');
+      expect(prisma.shipment.findMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: { salesOrderId: 'so1', status: 'READY' },
+      }));
+    });
+
+    it('无过滤条件查询全部', async () => {
+      const prisma: any = { shipment: { findMany: jest.fn().mockResolvedValue([]) } };
+      const { svc } = makeService(prisma);
+      await svc.findShipments();
+      expect(prisma.shipment.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: {} }));
+    });
+  });
+
+  describe('updateShipment 状态分支', () => {
+    it('置为 SIGNED 记录签收时间', async () => {
+      const prisma: any = {
+        shipment: {
+          findUnique: jest.fn().mockResolvedValue(makeShipment()),
+          update: jest.fn().mockResolvedValue(makeShipment({ status: 'SIGNED' })),
+        },
+      };
+      const { svc } = makeService(prisma);
+      await svc.updateShipment('sh1', { status: 'SIGNED' }, 'u1');
+      expect(prisma.shipment.update).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({ status: 'SIGNED', signedAt: expect.any(Date) }),
+      }));
+    });
+
+    it('已放行且检验闭环时置为 SHIPPED 成功', async () => {
+      const shipment = makeShipment({ releaseStatus: 'RELEASED', cocNo: 'COC-1' });
+      const prisma: any = {
+        shipment: {
+          findUnique: jest.fn().mockResolvedValue(shipment),
+          update: jest.fn().mockResolvedValue({ ...shipment, status: 'SHIPPED' }),
+        },
+        shipmentItem: { count: jest.fn().mockResolvedValue(1) },
+        productUnit: { updateMany: jest.fn().mockResolvedValue({}) },
+      };
+      const { svc } = makeService(prisma);
+      await svc.updateShipment('sh1', { status: 'SHIPPED' }, 'u1');
+      expect(prisma.productUnit.updateMany).toHaveBeenCalled();
+    });
+
+    it('置为 SHIPPED 时存在质量阻断则抛错', async () => {
+      const shipment = makeShipment({ releaseStatus: 'RELEASED', cocNo: 'COC-1' });
+      const prisma: any = { shipment: { findUnique: jest.fn().mockResolvedValue(shipment) } };
+      const { svc, qualityGate } = makeService(prisma);
+      qualityGate.getShipmentBlockers.mockResolvedValue(['关键特性未闭环']);
+      await expect(svc.updateShipment('sh1', { status: 'SHIPPED' }, 'u1')).rejects.toThrow('不满足发货放行条件');
+    });
+
+    it('置为 SHIPPED 时无明细则抛错', async () => {
+      const shipment = makeShipment({ releaseStatus: 'RELEASED', cocNo: 'COC-1' });
+      const prisma: any = {
+        shipment: { findUnique: jest.fn().mockResolvedValue(shipment) },
+        shipmentItem: { count: jest.fn().mockResolvedValue(0) },
+      };
+      const { svc } = makeService(prisma);
+      await expect(svc.updateShipment('sh1', { status: 'SHIPPED' }, 'u1')).rejects.toThrow('缺少成品批次');
+    });
+  });
+
+  describe('shipShipment / signShipment 补充', () => {
+    it('shipShipment 发货单不存在抛 NotFoundException', async () => {
+      const prisma: any = { shipment: { findUnique: jest.fn().mockResolvedValue(null) } };
+      const { svc } = makeService(prisma);
+      await expect(svc.shipShipment('missing', 'u1')).rejects.toThrow(NotFoundException);
+    });
+
+    it('signShipment 发货单不存在抛 NotFoundException', async () => {
+      const prisma: any = { shipment: { findUnique: jest.fn().mockResolvedValue(null) } };
+      const { svc } = makeService(prisma);
+      await expect(svc.signShipment('missing', {}, 'u1')).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('releaseShipment 文档汇总', () => {
+    it('放行时汇总检验/FAI/材料证书/NCR 文档（含跳过分支）', async () => {
+      const shipment = makeShipment({ items: [{ id: 'si1', workOrderId: 'wo1' }], salesOrder: { customer: { name: '客户' } } });
+      const tx = {
+        shipment: { update: jest.fn().mockResolvedValue({}) },
+        shipmentDocument: { create: jest.fn().mockResolvedValue({}) },
+      };
+      const prisma: any = {
+        shipment: { findUnique: jest.fn().mockResolvedValue(shipment) },
+        inspectionRecord: { findMany: jest.fn().mockResolvedValue([
+          { inspectionNo: 'IN-1', inspectionType: '终检', result: 'PASSED', inspectedAt: new Date(), inspectorId: 'u2' },
+          { inspectionNo: 'IN-2', inspectionType: '终检', result: 'FAILED' },
+        ]) },
+        nonconformance: { findMany: jest.fn().mockResolvedValue([
+          { ncrNo: 'NCR-1', status: 'CLOSED', disposition: '返工', closedAt: new Date(), closedBy: 'u3' },
+          { ncrNo: 'NCR-2', status: 'OPEN' },
+        ]) },
+        faiReport: { findMany: jest.fn().mockResolvedValue([
+          { faiNo: 'FAI-1', status: 'APPROVED', approvedAt: new Date(), approvedBy: 'u4' },
+          { faiNo: 'FAI-2', status: 'DRAFT' },
+        ]) },
+        workOrderLotConsumption: { findMany: jest.fn().mockResolvedValue([
+          { materialLot: { lotNo: 'L1', material: { code: 'M1', name: '材料' }, certificates: [{ id: 'c1', certNo: 'C-1', certType: '材质证', verified: true }] } },
+        ]) },
+        user: { findUnique: jest.fn().mockResolvedValue({ displayName: '测试' }) },
+        $transaction: jest.fn(async (cb: any) => cb(tx)),
+      };
+      const { svc } = makeService(prisma);
+      await svc.releaseShipment('sh1', { password: 'pwd', authorizedRep: '授权人' }, 'u1');
+      // COC + 1 检验 + 1 FAI + 1 材料证书 + 1 NCR = 5
+      expect(tx.shipmentDocument.create).toHaveBeenCalledTimes(5);
+    });
+  });
+
+  describe('findDocuments 成功路径', () => {
+    it('返回发货单文档列表', async () => {
+      const prisma: any = {
+        shipment: { findUnique: jest.fn().mockResolvedValue(makeShipment()) },
+        shipmentDocument: { findMany: jest.fn().mockResolvedValue([{ id: 'd1' }]) },
+      };
+      const { svc } = makeService(prisma);
+      const result = await svc.findDocuments('sh1');
+      expect(result.length).toBe(1);
+    });
+  });
+
+  describe('addShipmentItem 异常分支', () => {
+    it('已发货状态不能新增明细', async () => {
+      const prisma: any = { shipment: { findUnique: jest.fn().mockResolvedValue(makeShipment({ status: 'SHIPPED' })) } };
+      const { svc } = makeService(prisma);
+      await expect(svc.addShipmentItem('sh1', { lotNo: 'L1', quantity: 1 }, 'u1')).rejects.toThrow('不能新增明细');
+    });
+
+    it('已放行不能新增明细', async () => {
+      const prisma: any = { shipment: { findUnique: jest.fn().mockResolvedValue(makeShipment({ releaseStatus: 'RELEASED' })) } };
+      const { svc } = makeService(prisma);
+      await expect(svc.addShipmentItem('sh1', { lotNo: 'L1', quantity: 1 }, 'u1')).rejects.toThrow('已放行');
+    });
+
+    it('工单不存在抛 NotFoundException', async () => {
+      const prisma: any = {
+        shipment: { findUnique: jest.fn().mockResolvedValue(makeShipment()) },
+        workOrder: { findUnique: jest.fn().mockResolvedValue(null) },
+      };
+      const { svc } = makeService(prisma);
+      await expect(svc.addShipmentItem('sh1', { workOrderId: 'wo1', lotNo: 'L1', quantity: 1 }, 'u1')).rejects.toThrow('工单不存在');
+    });
+
+    it('工单不属于该销售订单抛 BadRequestException', async () => {
+      const prisma: any = {
+        shipment: { findUnique: jest.fn().mockResolvedValue(makeShipment()) },
+        workOrder: { findUnique: jest.fn().mockResolvedValue({ id: 'wo1', salesOrderId: 'other', status: 'COMPLETED', product: null }) },
+      };
+      const { svc } = makeService(prisma);
+      await expect(svc.addShipmentItem('sh1', { workOrderId: 'wo1', lotNo: 'L1', quantity: 1 }, 'u1')).rejects.toThrow('不属于该发货单');
+    });
+
+    it('发运数量超出工单合格数量抛 BadRequestException', async () => {
+      const prisma: any = {
+        shipment: { findUnique: jest.fn().mockResolvedValue(makeShipment()) },
+        shipmentItem: { aggregate: jest.fn().mockResolvedValue({ _sum: { quantity: 8 } }) },
+        workOrder: { findUnique: jest.fn().mockResolvedValue({
+          id: 'wo1', salesOrderId: 'so1', status: 'COMPLETED', productId: 'p1',
+          workOrderNo: 'WO-1', goodQty: { toNumber: () => 10 }, product: { isSerialized: false },
+        }) },
+      };
+      const { svc } = makeService(prisma);
+      await expect(svc.addShipmentItem('sh1', { workOrderId: 'wo1', lotNo: 'L1', quantity: 5 }, 'u1')).rejects.toThrow('超出工单合格数量');
+    });
+
+    it('序列化产品序列号不存在抛 BadRequestException', async () => {
+      const prisma: any = {
+        shipment: { findUnique: jest.fn().mockResolvedValue(makeShipment()) },
+        shipmentItem: { aggregate: jest.fn().mockResolvedValue({ _sum: { quantity: 0 } }) },
+        workOrder: { findUnique: jest.fn().mockResolvedValue({
+          id: 'wo1', salesOrderId: 'so1', status: 'COMPLETED', productId: 'p1',
+          workOrderNo: 'WO-1', goodQty: { toNumber: () => 10 }, product: { isSerialized: true },
+        }) },
+        productUnit: { findUnique: jest.fn().mockResolvedValue(null) },
+      };
+      const { svc } = makeService(prisma);
+      await expect(svc.addShipmentItem('sh1', { workOrderId: 'wo1', serialNo: 'SN-X', quantity: 1 }, 'u1')).rejects.toThrow('无法绑定单件产品');
+    });
+
+    it('序列号已报废抛 BadRequestException', async () => {
+      const prisma: any = {
+        shipment: { findUnique: jest.fn().mockResolvedValue(makeShipment()) },
+        productUnit: { findUnique: jest.fn().mockResolvedValue({ id: 'u1', serialNo: 'SN-1', status: 'SCRAPPED', shipmentItemId: null, workOrderId: null, productId: 'p1' }) },
+      };
+      const { svc } = makeService(prisma);
+      await expect(svc.addShipmentItem('sh1', { serialNo: 'SN-1', quantity: 1 }, 'u1')).rejects.toThrow('已报废');
+    });
+
+    it('序列号已在其他明细登记抛 BadRequestException', async () => {
+      const prisma: any = {
+        shipment: { findUnique: jest.fn().mockResolvedValue(makeShipment()) },
+        productUnit: { findUnique: jest.fn().mockResolvedValue({ id: 'u1', serialNo: 'SN-1', status: 'INSTOCK', shipmentItemId: 'other', workOrderId: null, productId: 'p1' }) },
+      };
+      const { svc } = makeService(prisma);
+      await expect(svc.addShipmentItem('sh1', { serialNo: 'SN-1', quantity: 1 }, 'u1')).rejects.toThrow('已在其他发货明细');
+    });
+
+    it('序列号不属于所选工单抛 BadRequestException', async () => {
+      const prisma: any = {
+        shipment: { findUnique: jest.fn().mockResolvedValue(makeShipment()) },
+        shipmentItem: { aggregate: jest.fn().mockResolvedValue({ _sum: { quantity: 0 } }) },
+        workOrder: { findUnique: jest.fn().mockResolvedValue({
+          id: 'wo1', salesOrderId: 'so1', status: 'COMPLETED', productId: 'p1',
+          workOrderNo: 'WO-1', goodQty: { toNumber: () => 10 }, product: { isSerialized: false },
+        }) },
+        productUnit: { findUnique: jest.fn().mockResolvedValue({ id: 'u1', serialNo: 'SN-1', status: 'INSTOCK', shipmentItemId: null, workOrderId: 'wo-other', productId: 'p1' }) },
+      };
+      const { svc } = makeService(prisma);
+      await expect(svc.addShipmentItem('sh1', { workOrderId: 'wo1', serialNo: 'SN-1', quantity: 1 }, 'u1')).rejects.toThrow('不属于所选工单');
+    });
+
+    it('按序列号发货数量不为1抛 BadRequestException', async () => {
+      const prisma: any = {
+        shipment: { findUnique: jest.fn().mockResolvedValue(makeShipment()) },
+        productUnit: { findUnique: jest.fn().mockResolvedValue({ id: 'u1', serialNo: 'SN-1', status: 'INSTOCK', shipmentItemId: null, workOrderId: null, productId: 'p1' }) },
+      };
+      const { svc } = makeService(prisma);
+      await expect(svc.addShipmentItem('sh1', { serialNo: 'SN-1', quantity: 2 }, 'u1')).rejects.toThrow('数量必须为 1');
+    });
+  });
+
+  describe('deleteShipmentItem / deleteShipment 异常分支', () => {
+    it('明细不存在抛 NotFoundException', async () => {
+      const prisma: any = { shipmentItem: { findUnique: jest.fn().mockResolvedValue(null) } };
+      const { svc } = makeService(prisma);
+      await expect(svc.deleteShipmentItem('missing', 'u1')).rejects.toThrow(NotFoundException);
+    });
+
+    it('已发货状态不能删除明细', async () => {
+      const prisma: any = {
+        shipmentItem: { findUnique: jest.fn().mockResolvedValue({ id: 'si1', shipment: { status: 'SHIPPED', releaseStatus: null } }) },
+      };
+      const { svc } = makeService(prisma);
+      await expect(svc.deleteShipmentItem('si1', 'u1')).rejects.toThrow('不能删除明细');
+    });
+
+    it('已放行不能删除明细', async () => {
+      const prisma: any = {
+        shipmentItem: { findUnique: jest.fn().mockResolvedValue({ id: 'si1', shipment: { status: 'READY', releaseStatus: 'RELEASED' } }) },
+      };
+      const { svc } = makeService(prisma);
+      await expect(svc.deleteShipmentItem('si1', 'u1')).rejects.toThrow('已放行');
+    });
+
+    it('deleteShipment 发货单不存在抛 NotFoundException', async () => {
+      const prisma: any = { shipment: { findUnique: jest.fn().mockResolvedValue(null) } };
+      const { svc } = makeService(prisma);
+      await expect(svc.deleteShipment('missing', 'u1')).rejects.toThrow(NotFoundException);
+    });
+  });
 });
