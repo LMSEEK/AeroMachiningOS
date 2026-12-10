@@ -109,3 +109,126 @@ describe('StorageService 配置解析', () => {
     expect(svc.client).toBeNull();
   });
 });
+
+describe('StorageService 上传/下载/初始化', () => {
+  function makeClient(overrides: Record<string, any> = {}) {
+    return {
+      putObject: jest.fn().mockResolvedValue(undefined),
+      presignedGetObject: jest.fn().mockResolvedValue('https://signed/obj'),
+      bucketExists: jest.fn().mockResolvedValue(true),
+      makeBucket: jest.fn().mockResolvedValue(undefined),
+      ...overrides,
+    };
+  }
+
+  function makeEnabledService() {
+    setEnv({
+      MINIO_ENDPOINT: 'localhost:9000',
+      MINIO_ACCESS_KEY: 'ak',
+      MINIO_SECRET_KEY: 'sk',
+    });
+    return new StorageService() as any;
+  }
+
+  it('upload 生成对象键并返回临时链接', async () => {
+    const svc = makeEnabledService();
+    const client = makeClient();
+    svc.client = client;
+
+    const result = await svc.upload(Buffer.from('x'), '报告.PDF', 'application/pdf', 'quality');
+
+    expect(client.putObject).toHaveBeenCalledTimes(1);
+    expect(client.putObject.mock.calls[0][0]).toBe('aeromachining');
+    expect(client.putObject.mock.calls[0][1]).toMatch(/^quality\/\d{4}\//);
+    expect(client.presignedGetObject).toHaveBeenCalled();
+    expect(result.size).toBe(1);
+    expect(result.contentType).toBe('application/pdf');
+    expect(result.url).toBe('https://signed/obj');
+    expect(result.key.endsWith('.pdf')).toBe(true);
+  });
+
+  it('upload 清洗文件夹非法字符', async () => {
+    const svc = makeEnabledService();
+    const client = makeClient();
+    svc.client = client;
+
+    const result = await svc.upload(Buffer.from('x'), 'a.txt', 'text/plain', 'bad folder!');
+
+    expect(result.key.startsWith('badfolder/')).toBe(true);
+  });
+
+  it('upload 文件夹全为非法字符时回退为 documents', async () => {
+    const svc = makeEnabledService();
+    const client = makeClient();
+    svc.client = client;
+
+    const result = await svc.upload(Buffer.from('x'), 'a.txt', 'text/plain', '@@@');
+
+    expect(result.key.startsWith('documents/')).toBe(true);
+  });
+
+  it('getPresignedUrl 调用预签名接口', async () => {
+    const svc = makeEnabledService();
+    const client = makeClient();
+    svc.client = client;
+
+    const url = await svc.getPresignedUrl('k', 600);
+
+    expect(client.presignedGetObject).toHaveBeenCalledWith('aeromachining', 'k', 600);
+    expect(url).toBe('https://signed/obj');
+  });
+
+  it('未配置时 upload 抛出 ServiceUnavailableException', async () => {
+    setEnv({ MINIO_ENDPOINT: undefined, MINIO_ACCESS_KEY: undefined, MINIO_SECRET_KEY: undefined });
+    const svc = new StorageService() as any;
+    await expect(svc.upload(Buffer.from('x'), 'a.txt', 'text/plain')).rejects.toThrow('对象存储未配置');
+  });
+
+  it('未配置时 getPresignedUrl 抛出 ServiceUnavailableException', async () => {
+    setEnv({ MINIO_ENDPOINT: undefined, MINIO_ACCESS_KEY: undefined, MINIO_SECRET_KEY: undefined });
+    const svc = new StorageService() as any;
+    await expect(svc.getPresignedUrl('k')).rejects.toThrow('对象存储未配置');
+  });
+
+  it('onModuleInit 客户端为空时直接返回', async () => {
+    setEnv({ MINIO_ENDPOINT: undefined, MINIO_ACCESS_KEY: undefined, MINIO_SECRET_KEY: undefined });
+    const svc = new StorageService() as any;
+    await expect(svc.onModuleInit()).resolves.toBeUndefined();
+  });
+
+  it('onModuleInit 存储桶已存在则不创建', async () => {
+    const svc = makeEnabledService();
+    const client = makeClient({ bucketExists: jest.fn().mockResolvedValue(true) });
+    svc.client = client;
+
+    await svc.onModuleInit();
+
+    expect(client.bucketExists).toHaveBeenCalledWith('aeromachining');
+    expect(client.makeBucket).not.toHaveBeenCalled();
+  });
+
+  it('onModuleInit 存储桶不存在则创建', async () => {
+    const svc = makeEnabledService();
+    const client = makeClient({ bucketExists: jest.fn().mockResolvedValue(false) });
+    svc.client = client;
+
+    await svc.onModuleInit();
+
+    expect(client.makeBucket).toHaveBeenCalledWith('aeromachining');
+  });
+
+  it('onModuleInit 初始化失败仅记录日志不抛异常', async () => {
+    const svc = makeEnabledService();
+    const client = makeClient({ bucketExists: jest.fn().mockRejectedValue(new Error('boom')) });
+    svc.client = client;
+
+    await expect(svc.onModuleInit()).resolves.toBeUndefined();
+  });
+
+  it('无效 endpoint 解析失败时优雅禁用', () => {
+    setEnv({ MINIO_ENDPOINT: 'http://', MINIO_ACCESS_KEY: 'ak', MINIO_SECRET_KEY: 'sk' });
+    const svc = new StorageService() as any;
+    expect(svc.enabled).toBe(false);
+    expect(svc.client).toBeNull();
+  });
+});
