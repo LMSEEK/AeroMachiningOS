@@ -36,25 +36,30 @@ export interface Material {
   specification?: string
   unit: string
   status: string
+  iqcRequired?: boolean
+  cocRequired?: boolean
   createdAt: string
 }
 
 export interface Equipment {
   id: string
-  equipmentNo: string
+  code: string
   name: string
   model?: string
   type?: string
-  workCenter?: string
-  brand?: string
-  hourlyRate?: number
+  manufacturer?: string
   status: string
+  createdAt?: string
 }
 
 export interface Supplier {
   id: string
   code: string
   name: string
+  contactName?: string
+  phone?: string
+  email?: string
+  address?: string
   type?: string
   status: string
   createdAt: string
@@ -64,17 +69,19 @@ export interface Product {
   id: string
   code: string
   name: string
+  description?: string
   customerId?: string
   status: string
   createdAt: string
+  isSerialized?: boolean
   revisions?: ProductRevision[]
 }
 
 export interface ProductRevision {
   id: string
   productId: string
-  revision: string
-  drawingNo?: string
+  revisionNo: string
+  description?: string
   status: string
   effectiveAt?: string
 }
@@ -123,6 +130,15 @@ export interface WorkOrder {
   productionOrder?: ProductionOrder
   operationNo: string
   operationName: string
+  routingId?: string
+  operationId?: string
+  workCenter?: string
+  standardHours?: number | string
+  actualHours?: number | string
+  inspectionRequired?: boolean
+  isKeyOperation?: boolean
+  isSpecialProcess?: boolean
+  keyCharacteristicCount?: number
   sequenceNo: number
   equipmentId?: string
   operatorId?: string
@@ -133,6 +149,35 @@ export interface WorkOrder {
   status: string
   startedAt?: string
   completedAt?: string
+  materialLot?: MaterialLot
+  lotConsumptions?: WorkOrderLotConsumption[]
+  units?: ProductUnit[]
+}
+
+export interface ProductUnit {
+  id: string
+  serialNo: string
+  productId: string
+  workOrderId?: string
+  productionOrderId?: string
+  salesOrderId?: string
+  status: string
+  completedAt?: string
+  shipmentItemId?: string
+  shipmentId?: string
+  materialLotId?: string
+  remarks?: string
+}
+
+export interface WorkOrderLotConsumption {
+  id: string
+  workOrderId: string
+  materialLotId: string
+  materialLot?: MaterialLot
+  quantity: number | string
+  transactionNo?: string
+  remarks?: string
+  consumedAt: string
 }
 
 export interface Rfq {
@@ -213,6 +258,19 @@ export interface MaterialLot {
   availableQty: number
   status: string
   receivedDate: string
+  unit?: string
+  location?: string
+  iqcRequired?: boolean
+  iqcStatus?: string
+  sourceType?: string
+  oemLotNo?: string
+  countryOfOrigin?: string
+  dfarsApplicable?: boolean
+  cocNo?: string
+  suspicious?: boolean
+  createdAt?: string
+  certificates?: any[]
+  suspiciousReports?: any[]
 }
 
 export interface Shipment {
@@ -221,10 +279,30 @@ export interface Shipment {
   salesOrderId: string
   salesOrder?: SalesOrder
   status: string
+  releaseStatus?: string
+  cocNo?: string
+  authorizedRep?: string
+  releasedBy?: string
+  releasedAt?: string
+  releaseRemarks?: string
   shippedAt?: string
   signedAt?: string
   logisticsNo?: string
   remarks?: string
+  items?: ShipmentItem[]
+  documents?: any[]
+}
+
+export interface ShipmentItem {
+  id: string
+  shipmentId: string
+  workOrderId?: string
+  workOrder?: WorkOrder
+  lotNo?: string
+  serialNo?: string
+  quantity: number | string
+  remarks?: string
+  createdAt: string
 }
 
 export interface Invoice {
@@ -233,9 +311,36 @@ export interface Invoice {
   salesOrderId: string
   salesOrder?: SalesOrder
   amount: number
+  taxAmount?: number
+  totalAmount: number
   status: string
   issuedAt?: string
   paidAt?: string
+}
+
+export interface Payable {
+  id: string
+  payableNo: string
+  purchaseOrderId: string
+  purchaseOrder?: PurchaseOrder
+  supplierId: string
+  supplier?: Supplier
+  amount: number
+  taxAmount: number
+  totalAmount: number
+  paidAmount: number
+  status: string
+  dueDate?: string
+  payments?: PaymentRecord[]
+}
+
+export interface PaymentRecord {
+  id: string
+  paymentNo: string
+  amount: number
+  method?: string
+  remarks?: string
+  paidAt: string
 }
 
 export interface InspectionRecord {
@@ -244,6 +349,7 @@ export interface InspectionRecord {
   sourceType: string
   sourceId: string
   workOrderId?: string
+  operationNo?: string
   workOrder?: WorkOrder
   inspectionType: string
   result: string

@@ -8,6 +8,12 @@ const routes = [
     meta: { requiresAuth: false },
   },
   {
+    path: '/demo',
+    name: 'Demo',
+    component: () => import('../views/demo/Demo.vue'),
+    meta: { requiresAuth: false },
+  },
+  {
     path: '/',
     component: () => import('../layouts/MainLayout.vue'),
     meta: { requiresAuth: true },
@@ -33,6 +39,16 @@ const routes = [
         component: () => import('../views/master-data/equipment/Equipment.vue'),
       },
       {
+        path: 'master-data/gauges',
+        name: 'Gauges',
+        component: () => import('../views/master-data/gauges/Gauges.vue'),
+      },
+      {
+        path: 'master-data/work-centers',
+        name: 'WorkCenters',
+        component: () => import('../views/master-data/work-centers/WorkCenters.vue'),
+      },
+      {
         path: 'master-data/suppliers',
         name: 'Suppliers',
         component: () => import('../views/master-data/suppliers/Suppliers.vue'),
@@ -41,6 +57,11 @@ const routes = [
         path: 'master-data/products',
         name: 'Products',
         component: () => import('../views/master-data/products/Products.vue'),
+      },
+      {
+        path: 'master-data/employees',
+        name: 'Employees',
+        component: () => import('../views/master-data/employees/Employees.vue'),
       },
       {
         path: 'rfqs',
@@ -53,9 +74,29 @@ const routes = [
         component: () => import('../views/quote/Quotes.vue'),
       },
       {
+        path: 'engineering',
+        name: 'Engineering',
+        component: () => import('../views/engineering/Engineering.vue'),
+      },
+      {
+        path: 'engineering/boms',
+        name: 'BomMaintenance',
+        component: () => import('../views/engineering/BomMaintenance.vue'),
+      },
+      {
+        path: 'engineering/ecn',
+        name: 'Ecn',
+        component: () => import('../views/engineering/Ecn.vue'),
+      },
+      {
         path: 'sales-orders',
         name: 'SalesOrders',
         component: () => import('../views/sales-order/SalesOrders.vue'),
+      },
+      {
+        path: 'sales-orders/:id/cockpit',
+        name: 'OrderCockpit',
+        component: () => import('../views/sales-order/OrderCockpit.vue'),
       },
       {
         path: 'production',
@@ -66,6 +107,11 @@ const routes = [
         path: 'quality',
         name: 'Quality',
         component: () => import('../views/quality/Quality.vue'),
+      },
+      {
+        path: 'mrp',
+        name: 'Mrp',
+        component: () => import('../views/mrp/Mrp.vue'),
       },
       {
         path: 'inventory',
@@ -91,6 +137,21 @@ const routes = [
         path: 'finance',
         name: 'Finance',
         component: () => import('../views/finance/Finance.vue'),
+      },
+      {
+        path: 'users',
+        name: 'Users',
+        component: () => import('../views/system/Users.vue'),
+      },
+      {
+        path: 'audit-logs',
+        name: 'AuditLogs',
+        component: () => import('../views/system/AuditLogs.vue'),
+      },
+      {
+        path: 'retention',
+        name: 'Retention',
+        component: () => import('../views/system/Retention.vue'),
       },
     ],
   },

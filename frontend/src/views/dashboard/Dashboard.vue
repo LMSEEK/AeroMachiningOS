@@ -37,7 +37,7 @@
       <el-col :span="6">
         <el-card shadow="hover">
           <div class="stat-card">
-            <el-icon class="stat-icon" color="#F56C6C"><Vehicle /></el-icon>
+            <el-icon class="stat-icon" color="#F56C6C"><Van /></el-icon>
             <div class="stat-content">
               <div class="stat-value">{{ stats.pendingShipments || 0 }}</div>
               <div class="stat-label">待发货</div>
@@ -53,8 +53,63 @@
           <template #header>
             <span>生产概览</span>
           </template>
-          <div class="chart-placeholder">
-            <el-empty description="图表数据加载中..." />
+          <div class="production-summary">
+            <el-row :gutter="10">
+              <el-col :span="8">
+                <div class="progress-item">
+                  <div class="progress-header">
+                    <span class="progress-label">计划完成率</span>
+                    <span class="progress-value">{{ productionStats.efficiency || '0' }}%</span>
+                  </div>
+                  <el-progress :percentage="Number(productionStats.efficiency) || 0" :color="getProgressColor(Number(productionStats.efficiency) || 0)" />
+                </div>
+              </el-col>
+              <el-col :span="8">
+                <div class="progress-item">
+                  <div class="progress-header">
+                    <span class="progress-label">良品率</span>
+                    <span class="progress-value">{{ productionStats.yieldRate || '0' }}%</span>
+                  </div>
+                  <el-progress :percentage="Number(productionStats.yieldRate) || 0" :color="getProgressColor(Number(productionStats.yieldRate) || 0)" />
+                </div>
+              </el-col>
+              <el-col :span="8">
+                <div class="progress-item">
+                  <div class="progress-header">
+                    <span class="progress-label">合格率</span>
+                    <span class="progress-value">{{ qualityStats.passRate || '0' }}%</span>
+                  </div>
+                  <el-progress :percentage="Number(qualityStats.passRate) || 0" :color="getProgressColor(Number(qualityStats.passRate) || 0)" />
+                </div>
+              </el-col>
+            </el-row>
+            <el-divider />
+            <el-row :gutter="10" class="stats-grid">
+              <el-col :span="6">
+                <div class="mini-stat">
+                  <div class="mini-value">{{ productionStats.totalPlanned || 0 }}</div>
+                  <div class="mini-label">本月计划产量</div>
+                </div>
+              </el-col>
+              <el-col :span="6">
+                <div class="mini-stat">
+                  <div class="mini-value">{{ productionStats.totalCompleted || 0 }}</div>
+                  <div class="mini-label">本月完成产量</div>
+                </div>
+              </el-col>
+              <el-col :span="6">
+                <div class="mini-stat">
+                  <div class="mini-value">{{ productionStats.totalGood || 0 }}</div>
+                  <div class="mini-label">合格品数量</div>
+                </div>
+              </el-col>
+              <el-col :span="6">
+                <div class="mini-stat">
+                  <div class="mini-value">{{ productionStats.totalDefect || 0 }}</div>
+                  <div class="mini-label">不良品数量</div>
+                </div>
+              </el-col>
+            </el-row>
           </div>
         </el-card>
       </el-col>
@@ -68,6 +123,33 @@
             <el-button type="success" @click="$router.push('/rfqs')">新建询价</el-button>
             <el-button type="warning" @click="$router.push('/production')">查看工单</el-button>
             <el-button type="info" @click="$router.push('/inventory')">查看库存</el-button>
+          </div>
+        </el-card>
+        <el-card style="margin-top: 20px;">
+          <template #header>
+            <span>质量概览</span>
+          </template>
+          <div class="quality-summary">
+            <div class="quality-row">
+              <span class="quality-label">检验总数</span>
+              <span class="quality-value">{{ qualityStats.totalInspections || 0 }}</span>
+            </div>
+            <div class="quality-row">
+              <span class="quality-label">合格数</span>
+              <span class="quality-value success">{{ qualityStats.passedCount || 0 }}</span>
+            </div>
+            <div class="quality-row">
+              <span class="quality-label">不合格数</span>
+              <span class="quality-value danger">{{ qualityStats.failedCount || 0 }}</span>
+            </div>
+            <div class="quality-row">
+              <span class="quality-label">待检验</span>
+              <span class="quality-value warning">{{ qualityStats.pendingCount || 0 }}</span>
+            </div>
+            <div class="quality-row">
+              <span class="quality-label">NCR数量</span>
+              <span class="quality-value danger">{{ qualityStats.ncrCount || 0 }}</span>
+            </div>
           </div>
         </el-card>
       </el-col>
@@ -101,7 +183,6 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { dashboardApi } from '../../api'
-import { ElMessage } from 'element-plus'
 import dayjs from 'dayjs'
 
 interface Stats {
@@ -113,13 +194,56 @@ interface Stats {
   pendingInspections: number
 }
 
+interface ProductionStats {
+  totalPlanned: number
+  totalCompleted: number
+  totalGood: number
+  totalDefect: number
+  efficiency: string
+  yieldRate: string
+  orderCount: number
+}
+
+interface QualityStats {
+  totalInspections: number
+  passedCount: number
+  failedCount: number
+  pendingCount: number
+  passRate: string
+  ncrCount: number
+}
+
 interface Activity {
   type: string
   message: string
   time: string
 }
 
-const stats = ref<Stats>({})
+const stats = ref<Stats>({
+  totalCustomers: 0,
+  totalSalesOrders: 0,
+  totalProductionOrders: 0,
+  activeWorkOrders: 0,
+  pendingShipments: 0,
+  pendingInspections: 0,
+})
+const productionStats = ref<ProductionStats>({
+  totalPlanned: 0,
+  totalCompleted: 0,
+  totalGood: 0,
+  totalDefect: 0,
+  efficiency: '0%',
+  yieldRate: '0%',
+  orderCount: 0,
+})
+const qualityStats = ref<QualityStats>({
+  totalInspections: 0,
+  passedCount: 0,
+  failedCount: 0,
+  pendingCount: 0,
+  passRate: '0%',
+  ncrCount: 0,
+})
 const activities = ref<Activity[]>([])
 
 function getTypeColor(type: string) {
@@ -142,17 +266,27 @@ function getTypeName(type: string) {
   return names[type] || type
 }
 
+function getProgressColor(value: number) {
+  if (value >= 90) return '#67C23A'
+  if (value >= 70) return '#E6A23C'
+  return '#F56C6C'
+}
+
 function formatTime(time: string) {
   return dayjs(time).format('YYYY-MM-DD HH:mm')
 }
 
 async function fetchData() {
   try {
-    const [statsRes, activitiesRes] = await Promise.all([
+    const [statsRes, productionRes, qualityRes, activitiesRes] = await Promise.all([
       dashboardApi.stats(),
+      dashboardApi.production(),
+      dashboardApi.quality(),
       dashboardApi.recentActivities(10),
     ])
     stats.value = statsRes.data
+    productionStats.value = productionRes.data
+    qualityStats.value = qualityRes.data
     activities.value = activitiesRes.data
   } catch (error) {
     console.error('Failed to fetch dashboard data:', error)
@@ -191,11 +325,74 @@ onMounted(() => {
 .chart-row {
   margin-bottom: 20px;
 }
-.chart-placeholder {
-  height: 300px;
+.production-summary {
+  padding: 10px;
+}
+.progress-item {
+  margin-bottom: 15px;
+}
+.progress-header {
   display: flex;
-  align-items: center;
-  justify-content: center;
+  justify-content: space-between;
+  margin-bottom: 5px;
+}
+.progress-label {
+  font-size: 14px;
+  color: #666;
+}
+.progress-value {
+  font-size: 14px;
+  font-weight: bold;
+  color: #333;
+}
+.stats-grid {
+  margin-top: 15px;
+}
+.mini-stat {
+  text-align: center;
+  padding: 10px;
+  background: #f8f9fa;
+  border-radius: 8px;
+}
+.mini-value {
+  font-size: 24px;
+  font-weight: bold;
+  color: #333;
+}
+.mini-label {
+  font-size: 12px;
+  color: #666;
+  margin-top: 5px;
+}
+.quality-summary {
+  padding: 10px;
+}
+.quality-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 0;
+  border-bottom: 1px solid #eee;
+}
+.quality-row:last-child {
+  border-bottom: none;
+}
+.quality-label {
+  font-size: 14px;
+  color: #666;
+}
+.quality-value {
+  font-size: 14px;
+  font-weight: bold;
+  color: #333;
+}
+.quality-value.success {
+  color: #67C23A;
+}
+.quality-value.danger {
+  color: #F56C6C;
+}
+.quality-value.warning {
+  color: #E6A23C;
 }
 .quick-actions {
   display: flex;

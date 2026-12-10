@@ -17,14 +17,15 @@ export class RfqController {
     return this.rfqService.findAll(status);
   }
 
-  @Get(':id')
-  async findOne(@Param('id') id: string) {
-    return this.rfqService.findOne(id);
-  }
-
+  /** 静态路径需在 :id 之前，避免被动态参数捕获 */
   @Get('rfq-no/:rfqNo')
   async findByRfqNo(@Param('rfqNo') rfqNo: string) {
     return this.rfqService.findByRfqNo(rfqNo);
+  }
+
+  @Get(':id')
+  async findOne(@Param('id') id: string) {
+    return this.rfqService.findOne(id);
   }
 
   @Patch(':id')

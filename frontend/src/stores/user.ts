@@ -21,17 +21,27 @@ export const useUserStore = defineStore('user', () => {
 
   async function login(username: string, password: string) {
     const res = await authApi.login(username, password)
-    const { access_token, user } = res.data
+    const { access_token, refresh_token, user } = res.data
     token.value = access_token
     userInfo.value = user
     localStorage.setItem('access_token', access_token)
+    localStorage.setItem('refresh_token', refresh_token)
     return user
   }
 
   async function logout() {
+    const refreshToken = localStorage.getItem('refresh_token')
+    if (refreshToken) {
+      try {
+        await authApi.logout(refreshToken)
+      } catch {
+        // 忽略登出接口错误，继续清理本地状态
+      }
+    }
     token.value = ''
     userInfo.value = null
     localStorage.removeItem('access_token')
+    localStorage.removeItem('refresh_token')
   }
 
   async function fetchUserInfo() {

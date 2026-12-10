@@ -1,5 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import {
+  SALES_ORDER_OPEN_STATUSES,
+  WORK_ORDER_ACTIVE_STATUSES,
+  SHIPMENT_PENDING_STATUSES,
+  PRODUCTION_ORDER_CLOSED_STATUSES,
+} from '../common/constants/status.constants';
 
 @Injectable()
 export class DashboardService {
@@ -7,38 +13,30 @@ export class DashboardService {
 
   async getOverview() {
     const today = new Date();
-    const thirtyDaysAgo = new Date(today);
-    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
     const [
       customerCount,
-      supplierCount,
-      openRfqCount,
-      pendingOrders,
-      todayShipments,
-      todayInspections,
-      openNcrs,
-      overdueOrders,
+      salesOrderCount,
+      activeWorkOrders,
+      pendingShipments,
+      pendingInspections,
+      productionOrderCount,
     ] = await Promise.all([
       this.prisma.customer.count({ where: { status: 'ACTIVE' } }),
-      this.prisma.supplier.count({ where: { status: 'ACTIVE' } }),
-      this.prisma.rfq.count({ where: { status: { in: ['CREATED', 'REVIEWING'] } } }),
-      this.prisma.salesOrder.count({ where: { status: { in: ['CREATED', 'REVIEWING', 'APPROVED', 'PRODUCING'] } } }),
-      this.prisma.shipment.count({ where: { status: 'SHIPPED', shippedAt: { gte: new Date(today.toDateString()) } } }),
-      this.prisma.inspectionRecord.count({ where: { inspectedAt: { gte: new Date(today.toDateString()) } } }),
-      this.prisma.nonconformance.count({ where: { status: { in: ['OPEN', 'PROCESSING'] } } }),
-      this.prisma.salesOrder.count({ where: { status: { not: 'COMPLETED' }, requiredDate: { lt: today } } }),
+      this.prisma.salesOrder.count({ where: { status: { in: SALES_ORDER_OPEN_STATUSES } } }),
+      this.prisma.workOrder.count({ where: { status: { in: WORK_ORDER_ACTIVE_STATUSES } } }),
+      this.prisma.shipment.count({ where: { status: { in: SHIPMENT_PENDING_STATUSES } } }),
+      this.prisma.inspectionRecord.count({ where: { result: 'PENDING' } }),
+      this.prisma.productionOrder.count({ where: { status: { notIn: PRODUCTION_ORDER_CLOSED_STATUSES } } }),
     ]);
 
     return {
-      customerCount,
-      supplierCount,
-      openRfqCount,
-      pendingOrders,
-      todayShipments,
-      todayInspections,
-      openNcrs,
-      overdueOrders,
+      totalCustomers: customerCount,
+      totalSalesOrders: salesOrderCount,
+      totalProductionOrders: productionOrderCount,
+      activeWorkOrders,
+      pendingShipments,
+      pendingInspections,
     };
   }
 

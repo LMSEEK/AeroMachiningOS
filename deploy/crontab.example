@@ -1,0 +1,5 @@
+# AeroMachiningOS 定时全量备份（示例）
+# 安装：crontab -e 后粘贴下面一行（或直接 crontab deploy/crontab.example）
+# 每天 02:30 备份 PostgreSQL + MinIO，保留 30 天（RETENTION_DAYS 见 deploy/backup.sh）
+# 注意：把 /opt/aeromachiningos 替换为项目实际部署目录
+30 2 * * * cd /opt/aeromachiningos && ./deploy/backup.sh >> ./backups/backup.log 2>&1

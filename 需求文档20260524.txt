@@ -38992,4 +38992,141 @@ src/fulfillment/fulfillment.service.ts
             },
           },
 
+继续，从 `listPayments()` 被截断的位置接着写，并补完 `FulfillmentController`、`Module`、权限和测试流程。
+
+---
+
+# 5. `FulfillmentService`，续完
+
+继续编辑：
+
+```text
+src/fulfillment/fulfillment.service.ts
+```
+
+从这里接上：
+
+```typescript
+        },
+      },
+      orderBy: {
+        createdAt: 'desc',
+      },
+    });
+  }
+
+  async getPayment(id: string) {
+    const payment = await this.prisma.payment.findUnique({
+      where: {
+        id,
+      },
+      include: {
+        invoice: {
+          include: {
+            salesOrder: {
+              include: {
+                customer: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!payment) {
+      throw new NotFoundException('回款记录不存在');
+    }
+
+    return payment;
+  }
+
+  async cancelPayment(id: string, userId?: string) {
+    const old = await this.getPayment(id);
+
+    if (old.status === PaymentStatus.CANCELLED) {
+      throw new BadRequestException('回款记录已经取消');
+    }
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      const cancelledPayment = await tx.payment.update({
+        where: {
+          id,
+        },
+        data: {
+          status: PaymentStatus.CANCELLED,
+        },
+        include: {
+          invoice: true,
+        },
+      });
+
+      const invoice = await tx.invoice.findUnique({
+        where: {
+          id: old.invoiceId,
+        },
+        include: {
+          payments: true,
+        },
+      });
+
+      if (!invoice) {
+        throw new NotFoundException('发票不存在');
+      }
+
+      const confirmedPaidAmount = invoice.payments
+        .filter((payment) => payment.status === PaymentStatus.CONFIRMED)
+        .reduce(
+          (sum, payment) => sum.plus(payment.amount),
+          new Prisma.Decimal(0),
+        );
+
+      let invoiceStatus: InvoiceStatus = InvoiceStatus.ISSUED;
+
+      if (confirmedPaidAmount.equals(0)) {
+        invoiceStatus = InvoiceStatus.ISSUED;
+      } else if (confirmedPaidAmount.lessThan(invoice.amount)) {
+        invoiceStatus = InvoiceStatus.PARTIALLY_PAID;
+      } else {
+        invoiceStatus = InvoiceStatus.PAID;
+      }
+
+      await tx.invoice.update({
+        where: {
+          id: invoice.id,
+        },
+        data: {
+          status: invoiceStatus,
+          paidAt:
+            invoiceStatus === InvoiceStatus.PAID
+              ? invoice.paidAt
+              : null,
+        },
+      });
+
+      return cancelledPayment;
+    });
+
+    await this.writeAudit({
+      userId,
+      action: 'CANCEL_PAYMENT',
+      entityType: 'Payment',
+      entityId: id,
+      oldValue: old,
+      newValue: result,
+    });
+
+    return result;
+  }
+
+  /**
+   * ======================================================
+   * Sales Order Close Check
+   * ======================================================
+   */
+
+  async checkSalesOrderCloseReadiness(salesOrderId: string) {
+    const salesOrder = await this.getSalesOrderOrThrow(salesOrderId);
+
+    const production
+
 

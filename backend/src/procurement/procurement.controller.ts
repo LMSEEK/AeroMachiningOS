@@ -1,5 +1,5 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
-import { ProcurementService, CreatePurchaseOrderDto, CreatePurchaseOrderItemDto, UpdatePurchaseOrderDto } from './procurement.service';
+import { Body, Controller, Get, Header, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { ProcurementService, CreatePurchaseOrderDto, CreatePurchaseOrderItemDto, UpdatePurchaseOrderDto, ReceivePurchaseOrderItemDto } from './procurement.service';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 
 @Controller('procurement')
@@ -42,8 +42,63 @@ export class ProcurementController {
     return this.procurementService.submitPurchaseOrder(id, req.user.userId);
   }
 
+  @Post('purchase-orders/:id/approve')
+  async approvePurchaseOrder(@Param('id') id: string, @Req() req: any) {
+    return this.procurementService.approvePurchaseOrder(id, req.user.userId);
+  }
+
   @Post('purchase-orders/:id/receive')
-  async receivePurchaseOrder(@Param('id') id: string, @Body() body: { items: { itemId: string; receivedQty: number }[] }, @Req() req: any) {
+  async receivePurchaseOrder(@Param('id') id: string, @Body() body: { items: ReceivePurchaseOrderItemDto[] }, @Req() req: any) {
     return this.procurementService.receivePurchaseOrder(id, body.items, req.user.userId);
   }
+
+  /** 采购订单明细 CSV 导出 */
+  @Get('export/purchase-orders')
+  @Header('Content-Type', 'text/csv; charset=utf-8')
+  @Header('Content-Disposition', 'attachment; filename="purchase-orders.csv"')
+  async exportPurchaseOrders() {
+    const orders = await this.procurementService.findPurchaseOrders();
+    const rows: (string | number)[][] = [
+      ['采购单号', '供应商', '状态', '要求到货日期', '物料编码', '物料名称', '数量', '单价', '已收数量'],
+    ];
+    for (const po of orders) {
+      if (!po.items || po.items.length === 0) {
+        rows.push([
+          po.poNo,
+          po.supplier?.name || '',
+          po.status,
+          po.requiredDate ? new Date(po.requiredDate).toISOString().slice(0, 10) : '',
+          '',
+          '',
+          '',
+          '',
+          '',
+        ]);
+        continue;
+      }
+      for (const item of po.items) {
+        rows.push([
+          po.poNo,
+          po.supplier?.name || '',
+          po.status,
+          po.requiredDate ? new Date(po.requiredDate).toISOString().slice(0, 10) : '',
+          item.material?.code || '',
+          item.material?.name || '',
+          Number(item.quantity),
+          Number(item.unitPrice),
+          Number(item.receivedQty),
+        ]);
+      }
+    }
+    return '\uFEFF' + rows.map((r) => r.map(csvCell).join(',')).join('\r\n');
+  }
+}
+
+/** CSV 单元格转义 */
+function csvCell(value: string | number): string {
+  const text = String(value ?? '');
+  if (/[",\r\n]/.test(text)) {
+    return `"${text.replace(/"/g, '""')}"`;
+  }
+  return text;
 }

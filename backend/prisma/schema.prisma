@@ -3,8 +3,8 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlite"
-  url      = "file:./dev.db"
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
 }
 
 model User {
@@ -15,11 +15,30 @@ model User {
   email         String?
   phone         String?
   status        String        @default("ACTIVE")
+  /// 连续登录失败次数，登录成功后清零
+  failedLoginCount Int        @default(0)
+  /// 账户锁定截止时间，为空表示未锁定
+  lockedUntil   DateTime?
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
   roles         UserRole[]
   auditLogs     AuditLog[]
+  refreshTokens RefreshToken[]
+}
+
+/// 刷新令牌：访问令牌过期后换取新令牌，登出时撤销
+model RefreshToken {
+  id        String    @id @default(uuid())
+  tokenHash String    @unique
+  userId    String
+  expiresAt DateTime
+  revokedAt DateTime?
+  createdAt DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId])
 }
 
 model Role {
@@ -99,6 +118,57 @@ model Supplier {
 
   purchaseOrders PurchaseOrder[]
   outsourcingOrders OutsourcingOrder[]
+  payables      Payable[]
+  approvals     SupplierApproval[]
+  scars         Scar[]
+}
+
+model SupplierApproval {
+  id            String    @id @default(uuid())
+  supplierId    String
+  approvalType  String    @default("ASL")
+  scope         String
+  specification String?
+  approvalBody  String?
+  /// 批准来源：NADCAP / CUSTOMER / INTERNAL
+  approvalSource String   @default("INTERNAL")
+  /// 客户批准时的客户名称
+  customerName  String?
+  certificateNo String?
+  validFrom     DateTime?
+  validUntil    DateTime?
+  /// 再确认周期（天），为空表示不需要定期再确认
+  requalificationCycleDays Int?
+  lastRequalifiedAt DateTime?
+  nextRequalificationAt DateTime?
+  status        String    @default("ACTIVE")
+  remarks       String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  supplier      Supplier  @relation(fields: [supplierId], references: [id])
+  requalifications ProcessRequalification[]
+}
+
+/// 特殊过程再确认记录（炉温均匀性、槽液分析、NDT 人员资格等）
+model ProcessRequalification {
+  id            String    @id @default(uuid())
+  approvalId    String
+  recordNo      String    @unique
+  /// FURNACE_TUS / SOLUTION_ANALYSIS / NDT_PERSONNEL / EQUIPMENT / OTHER
+  method        String
+  performedAt   DateTime
+  /// PASSED / FAILED
+  result        String
+  certificateNo String?
+  performedBy   String?
+  nextDueAt     DateTime?
+  remarks       String?
+  createdAt     DateTime  @default(now())
+
+  approval      SupplierApproval @relation(fields: [approvalId], references: [id])
+
+  @@index([approvalId, performedAt])
 }
 
 model Material {
@@ -109,6 +179,12 @@ model Material {
   specification String?
   unit          String
   status        String        @default("ACTIVE")
+  leadTimeDays  Int           @default(7)
+  safetyStock   Decimal       @default(0)
+  moq           Decimal       @default(0)
+  iqcRequired   Boolean       @default(true)
+  /// 是否要求合格证明（CoC），为 true 时批次必须登记并校验 CoC 后才能 IQC 放行
+  cocRequired   Boolean       @default(false)
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
@@ -125,11 +201,88 @@ model MaterialLot {
   unit          String
   location      String?
   status        String               @default("INSTOCK")
+  heatNo        String?
+  chemistryReportUrl String?
+  purchaseOrderId String?
+  purchaseOrderItemId String?
+  iqcRequired   Boolean              @default(false)
+  iqcStatus     String?
+  iqcRecordId   String?
+  releasedAt    DateTime?
+  releasedBy    String?
+  urgentReleased Boolean             @default(false)
+  /// 来源类型：ORIGINAL_MANUFACTURER / AUTHORIZED_DISTRIBUTOR / INDEPENDENT_DISTRIBUTOR / BROKER
+  sourceType    String?
+  /// 原厂批号（OEM Lot）
+  oemLotNo      String?
+  countryOfOrigin String?
+  /// 是否适用 DFARS 特殊金属要求
+  dfarsApplicable Boolean            @default(false)
+  cocNo         String?
+  /// 假冒件嫌疑标记（发现可疑件后置 true 并隔离）
+  suspicious    Boolean              @default(false)
   createdAt     DateTime             @default(now())
   updatedAt     DateTime             @updatedAt
 
   material      Material             @relation(fields: [materialId], references: [id])
   transactions  InventoryTransaction[]
+  workOrders    WorkOrder[]
+  stocktakeItems StocktakeItem[]
+  consumptions  WorkOrderLotConsumption[]
+  certificates  MaterialCertificate[]
+  suspiciousReports SuspiciousPartReport[]
+
+  @@index([materialId])
+  @@index([status])
+  @@index([createdAt])
+}
+
+/// 材料合格证明（CoC/CoA/检测报告）
+model MaterialCertificate {
+  id          String    @id @default(uuid())
+  lotId       String
+  /// COC / COA / TEST_REPORT
+  certType    String    @default("COC")
+  certNo      String
+  issuer      String?
+  issuedAt    DateTime?
+  validUntil  DateTime?
+  fileName    String?
+  /// 是否已校验通过
+  verified    Boolean   @default(false)
+  verifiedBy  String?
+  verifiedAt  DateTime?
+  remarks     String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  lot         MaterialLot @relation(fields: [lotId], references: [id])
+
+  @@index([lotId])
+}
+
+/// 假冒件嫌疑报告（SPR）
+model SuspiciousPartReport {
+  id          String    @id @default(uuid())
+  reportNo    String    @unique
+  lotId       String
+  supplierId  String?
+  description String
+  /// OPEN / CONFIRMED / CLOSED
+  status      String    @default("OPEN")
+  /// QUARANTINE / RETURN / SCRAP / RELEASE
+  disposition String?
+  reportedBy  String
+  reportedAt  DateTime  @default(now())
+  closedBy    String?
+  closedAt    DateTime?
+  remarks     String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  lot         MaterialLot @relation(fields: [lotId], references: [id])
+
+  @@index([lotId])
 }
 
 model Equipment {
@@ -144,6 +297,20 @@ model Equipment {
   updatedAt     DateTime      @updatedAt
 
   workOrders    WorkOrder[]
+  maintenancePlans   MaintenancePlan[]
+  maintenanceRecords MaintenanceRecord[]
+}
+
+model WorkCenter {
+  id                 String   @id @default(uuid())
+  code               String   @unique
+  name               String
+  department         String?
+  dailyCapacityHours Decimal  @default(8)
+  description        String?
+  status             String   @default("ACTIVE")
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
 }
 
 model Employee {
@@ -165,14 +332,22 @@ model Product {
   name          String
   description   String?
   status        String        @default("ACTIVE")
+  procurementType String      @default("MAKE")
+  makeLeadTimeDays Int        @default(3)
+  faiRequired   Boolean       @default(false)
+  /// 是否按单件序列号管理（完工生成 SN，发货绑定 SN 追溯）
+  isSerialized  Boolean       @default(false)
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
   revisions     ProductRevision[]
   productBOMs   ProductBOM[]
+  childBOMs     ProductBOM[]  @relation("ChildProductBOM")
   salesOrders   SalesOrder[]
   quotes        Quote[]
   workOrders    WorkOrder[]
+  faiReports    FaiReport[]
+  units         ProductUnit[]
 }
 
 model ProductRevision {
@@ -180,23 +355,78 @@ model ProductRevision {
   productId     String
   revisionNo    String
   description   String?
+  status        String        @default("ACTIVE")
+  effectiveAt   DateTime?
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
   product       Product       @relation(fields: [productId], references: [id])
+  routings      Routing[]
+  documents     EngineeringDocument[]
+  characteristics ProductCharacteristic[]
+  salesOrders   SalesOrder[]
+  productionOrders ProductionOrder[]
+  faiReports    FaiReport[]
 }
 
 model ProductBOM {
   id            String        @id @default(uuid())
   productId     String
-  materialId    String
+  componentType String        @default("MATERIAL")
+  materialId    String?
+  childProductId String?
   quantity      Decimal
   unit          String
+  scrapRate     Decimal       @default(0)
+  leadTimeOffset Int          @default(0)
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
   product       Product       @relation(fields: [productId], references: [id])
-  material      Material      @relation(fields: [materialId], references: [id])
+  material      Material?     @relation(fields: [materialId], references: [id])
+  childProduct  Product?      @relation("ChildProductBOM", fields: [childProductId], references: [id])
+}
+
+model Routing {
+  id               String        @id @default(uuid())
+  routingNo        String        @unique
+  productRevisionId String
+  revision         String        @default("A")
+  status           String        @default("DRAFT")
+  effectiveAt      DateTime?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  productRevision  ProductRevision @relation(fields: [productRevisionId], references: [id])
+  operations       Operation[]
+}
+
+model Operation {
+  id               String        @id @default(uuid())
+  routingId        String
+  operationNo      String
+  name             String
+  sequenceNo       Decimal
+  workCenter       String
+  standardHours    Decimal       @default(0)
+  isOutsourcing    Boolean       @default(false)
+  /// 外协工序指定的批准供应商
+  outsourcingSupplierId String?
+  /// 外协单价（按件）
+  outsourcingPrice Decimal       @default(0)
+  inspectionRequired Boolean      @default(false)
+  isKeyOperation   Boolean       @default(false)
+  isSpecialProcess Boolean       @default(false)
+  specialProcessType String?
+  processApprovalNo String?
+  /// 关联的结构化特殊过程批准记录（SupplierApproval.id），为空时回退到 processApprovalNo 文本
+  specialProcessApprovalId String?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  routing          Routing       @relation(fields: [routingId], references: [id])
+
+  @@unique([routingId, operationNo])
 }
 
 model Rfq {
@@ -272,17 +502,23 @@ model SalesOrder {
   requiredDate     DateTime?
   paymentTerms     String?
   deliveryAddress  String?
-  status           String        @default("PENDING")
+  status           String        @default("CREATED")
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt
 
   customer         Customer      @relation(fields: [customerId], references: [id])
   product          Product?      @relation(fields: [productId], references: [id])
+  productRevision  ProductRevision? @relation(fields: [productRevisionId], references: [id])
   quote            Quote?        @relation(fields: [quoteId], references: [id])
   workOrders       WorkOrder[]
   productionOrders ProductionOrder[]
   shipments        Shipment[]
   invoices         Invoice[]
+  outsourcingOrders OutsourcingOrder[]
+
+  @@index([customerId])
+  @@index([status])
+  @@index([createdAt])
 }
 
 model ProductionOrder {
@@ -302,7 +538,12 @@ model ProductionOrder {
   updatedAt        DateTime             @updatedAt
 
   salesOrder       SalesOrder           @relation(fields: [salesOrderId], references: [id])
+  productRevision  ProductRevision?     @relation(fields: [productRevisionId], references: [id])
   workOrders       WorkOrder[]
+  outsourcingOrders OutsourcingOrder[]
+
+  @@index([salesOrderId])
+  @@index([status])
 }
 
 model WorkOrder {
@@ -313,13 +554,24 @@ model WorkOrder {
   productId     String
   operationNo   String
   operationName String
+  routingId     String?
+  operationId   String?
+  workCenter    String?
+  standardHours Decimal?
+  actualHours   Decimal              @default(0)
+  inspectionRequired Boolean         @default(false)
+  isKeyOperation Boolean             @default(false)
+  isSpecialProcess Boolean           @default(false)
+  keyCharacteristicCount Int         @default(0)
   sequenceNo    Decimal              @default(0)
   quantity      Decimal
   plannedQty    Decimal              @default(0)
   goodQty       Decimal              @default(0)
   defectQty     Decimal              @default(0)
   completedQty  Decimal              @default(0)
-  status        String               @default("PENDING")
+  status        String               @default("CREATED")
+  isOutsourcing Boolean              @default(false)
+  materialLotId String?
   equipmentId   String?
   employeeId    String?
   operatorId    String?
@@ -335,12 +587,40 @@ model WorkOrder {
   productionOrder ProductionOrder?    @relation(fields: [productionOrderId], references: [id])
   salesOrder    SalesOrder?          @relation(fields: [salesOrderId], references: [id])
   product       Product              @relation(fields: [productId], references: [id])
+  materialLot   MaterialLot?         @relation(fields: [materialLotId], references: [id])
   equipment     Equipment?           @relation(fields: [equipmentId], references: [id])
   employee      Employee?            @relation(fields: [employeeId], references: [id])
   qualityRecords QualityRecord[]
   inspectionRecords InspectionRecord[] @relation("WorkOrderInspectionRecords")
   outsourcingOrders OutsourcingOrder[]
   reports       ProductionReport[]
+  lotConsumptions WorkOrderLotConsumption[]
+  shipmentItems ShipmentItem[]
+  faiReports    FaiReport[]
+  units         ProductUnit[]
+
+  @@index([salesOrderId])
+  @@index([productionOrderId])
+  @@index([productId])
+  @@index([status])
+}
+
+/// 工单材料批次消耗记录（一个工单可消耗多个批次，支撑批次级追溯）
+model WorkOrderLotConsumption {
+  id            String   @id @default(uuid())
+  workOrderId   String
+  materialLotId String
+  quantity      Decimal
+  transactionNo String?
+  consumedById  String?
+  remarks       String?
+  consumedAt    DateTime @default(now())
+
+  workOrder     WorkOrder   @relation(fields: [workOrderId], references: [id])
+  materialLot   MaterialLot @relation(fields: [materialLotId], references: [id])
+
+  @@index([workOrderId])
+  @@index([materialLotId])
 }
 
 model ProductionReport {
@@ -350,10 +630,14 @@ model ProductionReport {
   equipmentId   String?
   goodQty       Decimal
   defectQty     Decimal
+  actualHours   Decimal?
   remarks       String?
   createdAt     DateTime      @default(now())
 
   workOrder     WorkOrder     @relation(fields: [workOrderId], references: [id])
+
+  @@index([workOrderId])
+  @@index([createdAt])
 }
 
 model QualityRecord {
@@ -368,6 +652,8 @@ model QualityRecord {
   updatedAt     DateTime      @updatedAt
 
   workOrder     WorkOrder     @relation(fields: [workOrderId], references: [id])
+
+  @@index([workOrderId])
 }
 
 model InspectionRecord {
@@ -376,16 +662,128 @@ model InspectionRecord {
   sourceType    String
   sourceId      String
   workOrderId   String?
+  operationNo   String?
   inspectionType String
   inspectorId   String
   result        String        @default("PENDING")
   remarks       String?
   inspectedAt   DateTime?
+  materialLotId String?
+  purchaseOrderId String?
+  supplierId    String?
+  iqcSamplingPlan String?
+  iqcWaiveReason String?
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
   workOrder     WorkOrder?    @relation("WorkOrderInspectionRecords", fields: [workOrderId], references: [id])
+  outsourcingOrder OutsourcingOrder?
   defects       Defect[]
+  characteristicResults InspectionCharacteristicResult[]
+  iqcItems      InspectionItemResult[]
+
+  @@index([workOrderId])
+  @@index([result])
+  @@index([sourceType, sourceId])
+  @@index([createdAt])
+}
+
+/// 来料检验（IQC）检查项
+model InspectionItemResult {
+  id                 String   @id @default(uuid())
+  inspectionRecordId String
+  itemName           String
+  specification      String?
+  sampleQty          Int?
+  measuredValues     String?
+  result             String   @default("PENDING")
+  remarks            String?
+  createdAt          DateTime @default(now())
+
+  inspectionRecord   InspectionRecord @relation(fields: [inspectionRecordId], references: [id])
+
+  @@index([inspectionRecordId])
+}
+
+/// 来料检验方案：可按物料+供应商（供应商为空表示通用）配置检验要求
+model MaterialInspectionPlan {
+  id           String   @id @default(uuid())
+  materialId   String
+  supplierId   String?
+  iqcRequired  Boolean  @default(true)
+  samplingPlan String?
+  checklist    String?
+  status       String   @default("ACTIVE")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([materialId])
+}
+
+model ProductCharacteristic {
+  id                String   @id @default(uuid())
+  productRevisionId String
+  characteristicNo  String
+  name              String
+  type              String   @default("PRODUCT")
+  category          String   @default("GENERAL")
+  requirement       String
+  inspectionMethod  String?
+  samplePlan        String?
+  source            String   @default("INTERNAL")
+  operationNo       String?
+  /// 数据类型：VARIABLE 计量型 / ATTRIBUTE 计数型
+  dataType          String   @default("VARIABLE")
+  /// 名义值
+  nominalValue      Float?
+  /// 公差上限（USL）
+  upperLimit        Float?
+  /// 公差下限（LSL）
+  lowerLimit        Float?
+  /// 计量单位
+  unit              String?
+  /// 要求样本量（读数个数）
+  sampleSize        Int?
+  /// 建议使用的量具
+  gaugeId           String?
+  status            String   @default("ACTIVE")
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  productRevision   ProductRevision @relation(fields: [productRevisionId], references: [id])
+  inspectionResults InspectionCharacteristicResult[]
+
+  @@unique([productRevisionId, characteristicNo])
+}
+
+model InspectionCharacteristicResult {
+  id                 String   @id @default(uuid())
+  inspectionRecordId String
+  characteristicId   String?
+  characteristicNo   String
+  name               String
+  requirement        String?
+  measuredValue      String?
+  /// 原始读数（JSON 数组），用于 SPC 计算
+  measuredValues     String?
+  /// 读数均值
+  meanValue          Float?
+  /// 检验时公差/单位/样本量快照
+  nominalValue       Float?
+  lowerLimit         Float?
+  upperLimit         Float?
+  unit               String?
+  dataType           String?
+  sampleSize         Int?
+  /// 量具快照
+  gaugeId            String?
+  gaugeNo            String?
+  gaugeName          String?
+  result             String   @default("PENDING")
+  createdAt          DateTime @default(now())
+
+  inspectionRecord   InspectionRecord @relation(fields: [inspectionRecordId], references: [id])
+  characteristic     ProductCharacteristic? @relation(fields: [characteristicId], references: [id])
 }
 
 model Defect {
@@ -406,11 +804,15 @@ model EngineeringDocument {
   name         String
   type         String
   productId    String?
+  productRevisionId String?
   filePath     String
   version      String
   status       String   @default("ACTIVE")
+  isRequired   Boolean  @default(false)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
+
+  productRevision ProductRevision? @relation(fields: [productRevisionId], references: [id])
 }
 
 model Nonconformance {
@@ -418,13 +820,147 @@ model Nonconformance {
   ncrNo           String        @unique
   sourceType      String
   sourceId        String
+  workOrderId     String?
+  inspectionRecordId String?
   description     String
   responsibleDept String?
+  quantity        Decimal       @default(0)
   disposition     String?
+  dispositionReason String?
+  reworkOrderId   String?
+  reinspectionId  String?
+  mrbApprovedBy   String?
+  mrbApprovedAt   DateTime?
   status          String        @default("OPEN")
   closedAt        DateTime?
+  closedBy        String?
   createdAt       DateTime      @default(now())
   updatedAt       DateTime      @updatedAt
+
+  @@index([workOrderId])
+  @@index([reworkOrderId])
+  @@index([status])
+}
+
+/// AS9102 首件检验报告（FAIR）
+model FaiReport {
+  id                String        @id @default(uuid())
+  faiNo             String        @unique
+  productId         String
+  productRevisionId String?
+  workOrderId       String?
+  productionOrderId String?
+  salesOrderId      String?
+  lotNo             String?
+  serialNo          String?
+  faiType           String        @default("FULL")
+  reason            String?
+  status            String        @default("DRAFT")
+  preparedById      String?
+  preparedAt        DateTime?
+  approvedById      String?
+  approvedAt        DateTime?
+  rejectReason      String?
+  previousFaiId     String?
+  remarks           String?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  product           Product         @relation(fields: [productId], references: [id])
+  productRevision   ProductRevision? @relation(fields: [productRevisionId], references: [id])
+  workOrder         WorkOrder?      @relation(fields: [workOrderId], references: [id])
+  characteristics   FaiCharacteristic[]
+  processes         FaiProcess[]
+
+  @@index([productRevisionId])
+  @@index([workOrderId])
+}
+
+/// AS9102 Form 3：特性逐项实测与判定
+model FaiCharacteristic {
+  id               String   @id @default(uuid())
+  faiReportId      String
+  characteristicId String?
+  characteristicNo String
+  name             String
+  requirement      String?
+  category         String   @default("GENERAL")
+  operationNo      String?
+  sampleQty        Int      @default(1)
+  measuredValues   String?
+  result           String   @default("PENDING")
+  remarks          String?
+  createdAt        DateTime @default(now())
+
+  faiReport        FaiReport @relation(fields: [faiReportId], references: [id])
+
+  @@index([faiReportId])
+}
+
+/// AS9102 Form 2：材料/特殊过程/装配过程符合性
+model FaiProcess {
+  id            String   @id @default(uuid())
+  faiReportId   String
+  processType   String   @default("SPECIAL_PROCESS")
+  name          String
+  specification String?
+  supplierName  String?
+  certificateNo String?
+  result        String   @default("PENDING")
+  remarks       String?
+  createdAt     DateTime @default(now())
+
+  faiReport     FaiReport @relation(fields: [faiReportId], references: [id])
+
+  @@index([faiReportId])
+}
+
+/// 工程变更单（ECN）：设计/工艺/材料/文档变更的评审与实施闭环
+model EngineeringChange {
+  id                String   @id @default(uuid())
+  ecnNo             String   @unique
+  title             String
+  changeType        String   @default("DESIGN")
+  productId         String?
+  productRevisionId String?
+  routingId         String?
+  documentId        String?
+  description       String
+  reason            String?
+  impactAssessment  String?
+  status            String   @default("DRAFT")
+  requestedById     String?
+  submittedAt       DateTime?
+  approvedById      String?
+  approvedAt        DateTime?
+  rejectedReason    String?
+  implementedAt     DateTime?
+  effectiveAt       DateTime?
+  newRevisionId     String?
+  newRoutingId      String?
+  remarks           String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  items             EngineeringChangeItem[]
+
+  @@index([productRevisionId])
+  @@index([status])
+}
+
+model EngineeringChangeItem {
+  id         String   @id @default(uuid())
+  changeId   String
+  targetType String   @default("DOCUMENT")
+  targetName String
+  oldValue   String?
+  newValue   String?
+  remarks    String?
+  createdAt  DateTime @default(now())
+
+  change     EngineeringChange @relation(fields: [changeId], references: [id])
+
+  @@index([changeId])
 }
 
 model PurchaseOrder {
@@ -438,6 +974,10 @@ model PurchaseOrder {
 
   supplier      Supplier      @relation(fields: [supplierId], references: [id])
   items         PurchaseOrderItem[]
+  payable       Payable?
+
+  @@index([supplierId])
+  @@index([status])
 }
 
 model PurchaseOrderItem {
@@ -451,23 +991,53 @@ model PurchaseOrderItem {
 
   purchaseOrder    PurchaseOrder @relation(fields: [purchaseOrderId], references: [id])
   material         Material      @relation(fields: [materialId], references: [id])
+
+  @@index([purchaseOrderId])
 }
 
 model OutsourcingOrder {
   id            String        @id @default(uuid())
   orderNo       String        @unique
   workOrderId   String?
+  salesOrderId  String?
+  productionOrderId String?
   supplierId    String
   description   String?
   status        String        @default("PENDING")
   estimatedCost Decimal
   actualCost    Decimal?
+  /// 外协工序号与过程类型
+  operationNo   String?
+  processType   String?
+  /// 计划/发出/回厂/报废数量与批次追溯
+  plannedQty    Decimal       @default(0)
+  sentQty       Decimal       @default(0)
+  returnedQty   Decimal       @default(0)
+  scrapQty      Decimal       @default(0)
+  supplierLotNo String?
+  heatNo        String?
+  /// 回厂检验记录与结论
+  inspectionRecordId String?        @unique
+  inspectionResult   String?
+  expectedReturnAt DateTime?
+  sentAt        DateTime?
+  returnedAt    DateTime?
+  remarks       String?
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
   workOrder     WorkOrder?    @relation(fields: [workOrderId], references: [id])
+  salesOrder    SalesOrder?   @relation(fields: [salesOrderId], references: [id])
+  productionOrder ProductionOrder? @relation(fields: [productionOrderId], references: [id])
   supplier      Supplier      @relation(fields: [supplierId], references: [id])
   documents     OutsourcingDocument[]
+  inspectionRecord InspectionRecord? @relation(fields: [inspectionRecordId], references: [id])
+
+  @@index([supplierId])
+  @@index([status])
+  @@index([workOrderId])
+  @@index([salesOrderId])
+  @@index([productionOrderId])
 }
 
 model OutsourcingDocument {
@@ -484,6 +1054,8 @@ model OutsourcingDocument {
   uploadedAt          DateTime      @default(now())
 
   outsourcingOrder    OutsourcingOrder @relation(fields: [outsourcingOrderId], references: [id])
+
+  @@index([outsourcingOrderId])
 }
 
 model InventoryTransaction {
@@ -497,6 +1069,112 @@ model InventoryTransaction {
   createdAt     DateTime      @default(now())
 
   materialLot   MaterialLot   @relation(fields: [materialLotId], references: [id])
+
+  @@index([materialLotId])
+  @@index([type])
+  @@index([createdAt])
+}
+
+/// 库存盘点单
+model Stocktake {
+  id            String        @id @default(uuid())
+  stocktakeNo   String        @unique
+  status        String        @default("CONFIRMED")
+  remarks       String?
+  createdAt     DateTime      @default(now())
+
+  items         StocktakeItem[]
+}
+
+/// 库存盘点明细（系统数量 vs 实盘数量）
+model StocktakeItem {
+  id            String        @id @default(uuid())
+  stocktakeId   String
+  materialLotId String
+  systemQty     Decimal
+  actualQty     Decimal
+  difference    Decimal
+
+  stocktake     Stocktake     @relation(fields: [stocktakeId], references: [id])
+  materialLot   MaterialLot   @relation(fields: [materialLotId], references: [id])
+
+  @@index([stocktakeId])
+  @@index([materialLotId])
+}
+
+/// 设备保养计划（周期性保养）
+model MaintenancePlan {
+  id                String        @id @default(uuid())
+  planNo            String        @unique
+  equipmentId       String
+  name              String
+  periodDays        Int
+  lastMaintenanceAt DateTime?
+  nextDueAt         DateTime
+  status            String        @default("ACTIVE")
+  remarks           String?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  equipment         Equipment     @relation(fields: [equipmentId], references: [id])
+  records           MaintenanceRecord[]
+}
+
+/// 设备保养记录
+model MaintenanceRecord {
+  id            String        @id @default(uuid())
+  recordNo      String        @unique
+  equipmentId   String
+  planId        String?
+  type          String        @default("ROUTINE")
+  performedById String?
+  performedAt   DateTime      @default(now())
+  hours         Decimal?
+  result        String        @default("PASSED")
+  remarks       String?
+  createdAt     DateTime      @default(now())
+
+  equipment     Equipment     @relation(fields: [equipmentId], references: [id])
+  plan          MaintenancePlan? @relation(fields: [planId], references: [id])
+}
+
+/// 量具/检具台账（校准管理）
+model Gauge {
+  id                   String        @id @default(uuid())
+  gaugeNo              String        @unique
+  name                 String
+  type                 String
+  model                String?
+  manufacturer         String?
+  range                String?
+  accuracy             String?
+  location             String?
+  calibrationCycleDays Int           @default(365)
+  lastCalibratedAt     DateTime?
+  nextCalibrationAt    DateTime
+  status               String        @default("ACTIVE")
+  custodianId          String?
+  remarks              String?
+  createdAt            DateTime      @default(now())
+  updatedAt            DateTime      @updatedAt
+
+  records              CalibrationRecord[]
+}
+
+/// 量具校准记录
+model CalibrationRecord {
+  id            String        @id @default(uuid())
+  recordNo      String        @unique
+  gaugeId       String
+  calibratedAt  DateTime      @default(now())
+  result        String        @default("PASSED")
+  certificateNo String?
+  calibratedBy  String?
+  cost          Decimal?
+  remarks       String?
+  createdAt     DateTime      @default(now())
+
+  gauge         Gauge         @relation(fields: [gaugeId], references: [id])
 }
 
 model Shipment {
@@ -506,13 +1184,133 @@ model Shipment {
   trackingNo    String?
   logisticsNo   String?
   remarks       String?
-  status        String        @default("PREPARING")
+  status        String        @default("READY")
+  /// 放行状态：PENDING 待放行 / RELEASED 已放行
+  releaseStatus String        @default("PENDING")
+  releasedBy    String?
+  releasedAt    DateTime?
+  /// 产品合格证明（CoC）编号
+  cocNo         String?       @unique
+  /// 授权放行代表
+  authorizedRep String?
+  releaseRemarks String?
   shippedAt     DateTime?
   signedAt      DateTime?
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
   salesOrder    SalesOrder    @relation(fields: [salesOrderId], references: [id])
+  items         ShipmentItem[]
+  documents     ShipmentDocument[]
+
+  @@index([salesOrderId])
+  @@index([status])
+  @@index([releaseStatus])
+}
+
+/// 交付文件包：CoC、检验报告、材料证书、FAI、NCR 等随货文件
+model ShipmentDocument {
+  id         String   @id @default(uuid())
+  shipmentId String
+  /// COC / INSPECTION_REPORT / MATERIAL_CERT / FAI_REPORT / NCR / OTHER
+  docType    String
+  docNo      String
+  title      String?
+  issuedAt   DateTime @default(now())
+  issuedBy   String?
+  verified   Boolean  @default(false)
+  remarks    String?
+  createdAt  DateTime @default(now())
+
+  shipment   Shipment @relation(fields: [shipmentId], references: [id])
+
+  @@index([shipmentId])
+  @@index([docType, docNo])
+}
+
+/// 发货明细：成品批次/序列号记录（AS9100 出货可追溯）
+model ShipmentItem {
+  id          String   @id @default(uuid())
+  shipmentId  String
+  workOrderId String?
+  productId   String?
+  lotNo       String?
+  serialNo    String?
+  quantity    Decimal
+  remarks     String?
+  createdAt   DateTime @default(now())
+
+  shipment    Shipment  @relation(fields: [shipmentId], references: [id])
+  workOrder   WorkOrder? @relation(fields: [workOrderId], references: [id])
+  units       ProductUnit[]
+
+  @@index([shipmentId])
+  @@index([workOrderId])
+}
+
+/// 序列化单件：成品 SN 全生命周期（在制/完工/发货/报废）与正向追溯
+model ProductUnit {
+  id                String    @id @default(uuid())
+  serialNo          String    @unique
+  productId         String
+  workOrderId       String?
+  productionOrderId String?
+  salesOrderId      String?
+  /// IN_PROCESS / COMPLETED / SHIPPED / SCRAPPED
+  status            String    @default("IN_PROCESS")
+  completedAt       DateTime?
+  shipmentItemId    String?
+  shipmentId        String?
+  materialLotId     String?
+  remarks           String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  product           Product       @relation(fields: [productId], references: [id])
+  workOrder         WorkOrder?    @relation(fields: [workOrderId], references: [id])
+  shipmentItem      ShipmentItem? @relation(fields: [shipmentItemId], references: [id])
+
+  @@index([workOrderId])
+  @@index([shipmentItemId])
+  @@index([productId, status])
+}
+
+/// 供应商纠正措施要求（SCAR）：来料/外协不合格的遏制、根因、纠正与有效性验证
+model Scar {
+  id               String    @id @default(uuid())
+  scarNo           String    @unique
+  supplierId       String
+  /// IQC / OUTSOURCING / NCR / AUDIT / OTHER
+  sourceType       String    @default("IQC")
+  /// 关联来源单号（检验单/外协单/NCR 等）
+  sourceRef        String?
+  title            String
+  description      String
+  /// MINOR / MAJOR / CRITICAL
+  severity         String    @default("MAJOR")
+  containment      String?
+  rootCause        String?
+  correctiveAction String?
+  preventiveAction String?
+  dueDate          DateTime?
+  /// OPEN / SUBMITTED / VERIFIED / CLOSED
+  status           String    @default("OPEN")
+  issuedAt         DateTime  @default(now())
+  issuedBy         String?
+  submittedAt      DateTime?
+  verifiedAt       DateTime?
+  verifiedBy       String?
+  closedAt         DateTime?
+  /// 有效性验证结论：EFFECTIVE / NOT_EFFECTIVE / PENDING
+  effectiveness    String?
+  remarks          String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  supplier         Supplier  @relation(fields: [supplierId], references: [id])
+
+  @@index([supplierId, status])
+  @@index([dueDate])
 }
 
 model Invoice {
@@ -531,6 +1329,40 @@ model Invoice {
   salesOrder    SalesOrder?   @relation(fields: [salesOrderId], references: [id])
 }
 
+/// 应付账款：采购收货时按实收金额自动生成，同一采购单一条
+model Payable {
+  id              String        @id @default(uuid())
+  payableNo       String        @unique
+  purchaseOrderId String        @unique
+  supplierId      String
+  amount          Decimal
+  taxAmount       Decimal
+  totalAmount     Decimal
+  paidAmount      Decimal       @default(0)
+  status          String        @default("UNPAID")
+  dueDate         DateTime?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  purchaseOrder   PurchaseOrder @relation(fields: [purchaseOrderId], references: [id])
+  supplier        Supplier      @relation(fields: [supplierId], references: [id])
+  payments        Payment[]
+}
+
+/// 付款记录
+model Payment {
+  id          String   @id @default(uuid())
+  paymentNo   String   @unique
+  payableId   String
+  amount      Decimal
+  method      String?
+  remarks     String?
+  paidAt      DateTime @default(now())
+  createdAt   DateTime @default(now())
+
+  payable     Payable  @relation(fields: [payableId], references: [id])
+}
+
 model AuditLog {
   id            String   @id @default(uuid())
   userId        String
@@ -540,7 +1372,21 @@ model AuditLog {
   oldValue      String?
   newValue      String?
   ipAddress     String?
+  /// 电子签名：审批前二次身份确认的签名人（用户名快照）
+  signedBy      String?
+  /// 电子签名：二次身份确认通过时间
+  signedAt      DateTime?
   createdAt     DateTime @default(now())
 
   user          User     @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([targetType, targetId])
+  @@index([createdAt])
+}
+
+/// 单号序列计数器：按业务前缀+周期分键，原子递增避免并发重号
+model SequenceCounter {
+  key   String @id
+  value Int    @default(0)
 }

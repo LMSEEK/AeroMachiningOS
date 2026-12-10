@@ -17,14 +17,15 @@ export class QuoteController {
     return this.quoteService.findAll(status);
   }
 
-  @Get(':id')
-  async findOne(@Param('id') id: string) {
-    return this.quoteService.findOne(id);
-  }
-
+  /** 静态路径需在 :id 之前，避免被动态参数捕获 */
   @Get('quote-no/:quoteNo')
   async findByQuoteNo(@Param('quoteNo') quoteNo: string) {
     return this.quoteService.findByQuoteNo(quoteNo);
+  }
+
+  @Get(':id')
+  async findOne(@Param('id') id: string) {
+    return this.quoteService.findOne(id);
   }
 
   @Patch(':id')
@@ -40,5 +41,19 @@ export class QuoteController {
   @Post(':id/approve')
   async approveQuote(@Param('id') id: string, @Req() req: any) {
     return this.quoteService.approveQuote(id, req.user.userId);
+  }
+
+  @Post(':id/convert-to-sales-order')
+  async convertToSalesOrder(
+    @Param('id') id: string,
+    @Req() req: any,
+    @Body() body?: {
+      customerPoNo?: string;
+      requiredDate?: string;
+      paymentTerms?: string;
+      deliveryAddress?: string;
+    },
+  ) {
+    return this.quoteService.convertToSalesOrder(id, req.user.userId, body);
   }
 }

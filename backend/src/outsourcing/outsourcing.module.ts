@@ -8,5 +8,6 @@ import { OutsourcingService } from './outsourcing.service';
   imports: [PrismaModule, CommonModule],
   controllers: [OutsourcingController],
   providers: [OutsourcingService],
+  exports: [OutsourcingService],
 })
 export class OutsourcingModule {}

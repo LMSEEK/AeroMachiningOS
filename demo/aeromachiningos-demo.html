@@ -1,0 +1,792 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<title>AeroMachiningOS · 核心功能动画演示</title>
+<style>
+  :root {
+    --cyan: #22d3ee;
+    --blue: #3b82f6;
+    --gold: #f59e0b;
+    --green: #34d399;
+    --red: #f87171;
+    --ink: #e8f4ff;
+    --muted: #8ba6c1;
+    --panel: rgba(12, 27, 46, 0.78);
+    --line: rgba(56, 189, 248, 0.22);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #01050a;
+    font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", sans-serif;
+  }
+  #stage {
+    position: absolute; left: 0; top: 0;
+    width: 1920px; height: 1080px;
+    transform-origin: top left;
+    overflow: hidden;
+    color: var(--ink);
+    background:
+      radial-gradient(1200px 700px at 78% -10%, rgba(14, 116, 144, 0.30), transparent 60%),
+      radial-gradient(900px 600px at 8% 110%, rgba(30, 64, 175, 0.26), transparent 65%),
+      linear-gradient(135deg, #040a12 0%, #071322 48%, #040b15 100%);
+  }
+  .grid {
+    position: absolute; inset: 0;
+    background-image:
+      linear-gradient(rgba(56, 189, 248, 0.055) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(56, 189, 248, 0.055) 1px, transparent 1px);
+    background-size: 80px 80px;
+    mask-image: radial-gradient(circle at 50% 42%, #000 0%, transparent 78%);
+  }
+  .glow { position: absolute; border-radius: 50%; filter: blur(90px); opacity: 0.55; }
+  .glow.a { width: 620px; height: 620px; right: -180px; top: -220px; background: rgba(34, 211, 238, 0.18); }
+  .glow.b { width: 520px; height: 520px; left: -160px; bottom: -180px; background: rgba(59, 130, 246, 0.20); }
+
+  .topbar {
+    position: absolute; left: 64px; top: 42px; right: 64px;
+    display: flex; align-items: center; justify-content: space-between;
+    z-index: 30;
+  }
+  .brand { display: flex; align-items: center; gap: 16px; }
+  .logo {
+    width: 54px; height: 60px;
+    background: linear-gradient(145deg, #22d3ee, #2563eb);
+    clip-path: polygon(50% 0%, 96% 25%, 96% 75%, 50% 100%, 4% 75%, 4% 25%);
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 0 26px rgba(34, 211, 238, 0.55);
+  }
+  .logo svg { width: 30px; height: 30px; fill: #04121f; }
+  .brand-name { font-size: 25px; font-weight: 700; letter-spacing: 1px; }
+  .brand-sub { font-size: 15px; color: var(--muted); margin-top: 2px; letter-spacing: 2px; }
+  .top-badge {
+    display: flex; align-items: center; gap: 10px;
+    font-size: 16px; color: #b9d8ef;
+    border: 1px solid var(--line); border-radius: 999px;
+    padding: 9px 18px; background: rgba(8, 22, 38, 0.66);
+    letter-spacing: 1px;
+  }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--green); box-shadow: 0 0 12px var(--green); }
+
+  .scene {
+    position: absolute; inset: 0;
+    padding: 110px 96px 118px;
+    display: none;
+  }
+  .scene.active { display: block; }
+  .scene.center.active { display: flex; flex-direction: column; justify-content: center; }
+  .kicker {
+    font-size: 17px; letter-spacing: 5px; color: var(--cyan);
+    font-weight: 700; margin-bottom: 14px;
+  }
+  .title { font-size: 58px; font-weight: 800; letter-spacing: 1px; line-height: 1.12; }
+  .title em { font-style: normal; color: var(--cyan); }
+  .sub { margin-top: 14px; font-size: 24px; color: var(--muted); letter-spacing: 0.5px; }
+  .scene-head { margin-bottom: 42px; }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+    backdrop-filter: blur(8px);
+  }
+  .chip {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 8px 16px; border-radius: 999px;
+    border: 1px solid var(--line);
+    background: rgba(8, 24, 42, 0.72);
+    font-size: 18px; color: #bfe3f7;
+  }
+  .tag { display: inline-block; padding: 4px 10px; border-radius: 7px; font-size: 15px; font-weight: 700; }
+  .tag.cyan { background: rgba(34, 211, 238, 0.14); color: var(--cyan); border: 1px solid rgba(34, 211, 238, 0.35); }
+  .tag.gold { background: rgba(245, 158, 11, 0.14); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.35); }
+  .tag.green { background: rgba(52, 211, 153, 0.14); color: var(--green); border: 1px solid rgba(52, 211, 153, 0.35); }
+  .tag.red { background: rgba(248, 113, 113, 0.14); color: var(--red); border: 1px solid rgba(248, 113, 113, 0.35); }
+  .tag.blue { background: rgba(59, 130, 246, 0.16); color: #93c5fd; border: 1px solid rgba(59, 130, 246, 0.35); }
+  .mono { font-family: "Cascadia Mono", "Consolas", monospace; }
+  .muted { color: var(--muted); }
+
+  /* Scene 0 */
+  .intro-wrap { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; margin-top: -40px; }
+  .ring { position: absolute; border-radius: 50%; border: 1px solid rgba(34, 211, 238, 0.22); }
+  .intro-logo {
+    width: 128px; height: 142px;
+    background: linear-gradient(145deg, #22d3ee, #2563eb 70%);
+    clip-path: polygon(50% 0%, 96% 25%, 96% 75%, 50% 100%, 4% 75%, 4% 25%);
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 0 90px rgba(34, 211, 238, 0.45);
+    margin-bottom: 42px;
+  }
+  .intro-logo svg { width: 68px; height: 68px; fill: #04121f; }
+  .intro-title {
+    font-size: 92px; font-weight: 800; letter-spacing: 2px;
+    background: linear-gradient(100deg, #ffffff 10%, #a5f3fc 52%, #60a5fa 95%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .intro-sub { margin-top: 18px; font-size: 32px; color: #a8c8e2; letter-spacing: 4px; }
+  .intro-line { margin: 34px 0 40px; width: 760px; height: 1px; background: linear-gradient(90deg, transparent, rgba(34, 211, 238, 0.7), transparent); }
+  .intro-chips { display: flex; gap: 14px; flex-wrap: wrap; justify-content: center; max-width: 1200px; }
+  .scanline {
+    position: absolute; left: 0; right: 0; height: 2px;
+    background: linear-gradient(90deg, transparent, rgba(34, 211, 238, 0.75), transparent);
+    box-shadow: 0 0 22px rgba(34, 211, 238, 0.6);
+    opacity: 0;
+  }
+
+  /* Scene 1 */
+  .order-flow { display: flex; align-items: stretch; gap: 0; margin-top: 8px; }
+  .order-card { flex: 1; padding: 30px 30px 26px; position: relative; }
+  .order-card h3 { font-size: 24px; margin-bottom: 16px; display: flex; align-items: center; gap: 10px; }
+  .order-card .no { font-size: 24px; font-weight: 700; color: var(--cyan); letter-spacing: 0.5px; }
+  .order-card p { font-size: 19px; color: #a9c4da; margin-top: 10px; line-height: 1.65; }
+  .flow-arrow { width: 96px; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 8px; }
+  .flow-arrow .stem { width: 62px; height: 2px; background: linear-gradient(90deg, rgba(34,211,238,.25), rgba(34,211,238,.9)); }
+  .flow-arrow .tip { width: 0; height: 0; border-left: 12px solid var(--cyan); border-top: 8px solid transparent; border-bottom: 8px solid transparent; margin-left: 60px; margin-top: -26px; }
+  .kpi-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 22px; margin-top: 44px; }
+  .kpi { padding: 24px 28px; }
+  .kpi .lbl { font-size: 17px; color: var(--muted); letter-spacing: 1px; }
+  .kpi .val { font-size: 44px; font-weight: 800; margin-top: 8px; color: #e7f6ff; }
+  .kpi .val small { font-size: 19px; color: var(--muted); font-weight: 500; margin-left: 5px; }
+
+  /* Scene 2 */
+  .eng-layout { display: grid; grid-template-columns: 1.65fr 1fr; gap: 34px; }
+  .routing { padding: 28px 30px; }
+  .routing-title { font-size: 20px; color: var(--muted); letter-spacing: 2px; margin-bottom: 22px; }
+  .op-row { display: flex; align-items: center; gap: 18px; padding: 15px 16px; border-radius: 12px; margin-bottom: 10px; border: 1px solid transparent; }
+  .op-row.hl { background: rgba(34, 211, 238, 0.07); border-color: rgba(34, 211, 238, 0.26); }
+  .op-no { width: 74px; text-align: center; font-size: 18px; font-weight: 800; color: var(--cyan); letter-spacing: 0.5px; }
+  .op-name { flex: 1; font-size: 21px; }
+  .op-meta { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; max-width: 460px; }
+  .side-stack { display: flex; flex-direction: column; gap: 24px; }
+  .side-card { padding: 24px 26px; }
+  .side-card h4 { font-size: 19px; color: var(--muted); letter-spacing: 2px; font-weight: 600; margin-bottom: 16px; }
+  .bom-row { display: flex; justify-content: space-between; font-size: 19px; padding: 10px 0; border-bottom: 1px dashed rgba(120, 160, 190, 0.16); }
+  .bom-row:last-child { border-bottom: 0; }
+  .kc { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; font-size: 18px; }
+  .kc .v { color: var(--gold); font-weight: 700; }
+
+  /* Scene 3 */
+  .prod-layout { display: grid; grid-template-columns: 1.75fr 1fr; gap: 30px; }
+  .wo-table { padding: 22px 26px; }
+  .wo-table .th, .wo-row { display: grid; grid-template-columns: 1.35fr 1.25fr 80px 90px 120px 100px; gap: 12px; align-items: center; }
+  .wo-table .th { font-size: 16px; color: var(--muted); letter-spacing: 1px; padding: 8px 6px 14px; border-bottom: 1px solid rgba(120,160,190,.18); }
+  .wo-row { padding: 14px 6px; border-bottom: 1px solid rgba(120,160,190,.09); font-size: 18px; }
+  .wo-row:last-child { border-bottom: 0; }
+  .wo-row .no { font-weight: 700; color: #d9edff; }
+  .bar { height: 8px; border-radius: 99px; background: rgba(120, 160, 190, 0.16); overflow: hidden; }
+  .bar > i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #0ea5e9, #22d3ee); }
+  .gate { padding: 26px 28px; }
+  .gate h4 { font-size: 21px; margin-bottom: 20px; display: flex; align-items: center; gap: 10px; }
+  .gate-item { display: flex; gap: 12px; font-size: 18px; color: #b6d2e7; margin-bottom: 16px; line-height: 1.55; }
+  .gate-item .ic { width: 24px; height: 24px; border-radius: 50%; border: 1px solid rgba(52,211,153,.55); color: var(--green); display: flex; align-items: center; justify-content: center; font-size: 15px; flex: 0 0 24px; }
+  .prod-kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 24px; }
+  .prod-kpis .kpi { padding: 18px 20px; }
+  .prod-kpis .val { font-size: 34px; }
+
+  /* Scene 4 */
+  .os-flow { display: flex; align-items: stretch; gap: 0; margin-top: 10px; }
+  .os-step { flex: 1; padding: 24px 20px; position: relative; min-width: 0; }
+  .os-step .n { font-size: 15px; color: var(--cyan); letter-spacing: 2px; font-weight: 700; }
+  .os-step h3 { font-size: 23px; margin: 8px 0 12px; }
+  .os-step p { font-size: 17px; color: #a2bed6; line-height: 1.65; }
+  .os-arrow { width: 44px; display: flex; align-items: center; justify-content: center; color: rgba(34,211,238,.75); font-size: 30px; }
+  .os-pulse-wrap { position: relative; height: 3px; margin: 34px 40px 0; background: rgba(34,211,238,.14); border-radius: 99px; }
+  .os-pulse { position: absolute; top: -4px; width: 11px; height: 11px; border-radius: 50%; background: var(--cyan); box-shadow: 0 0 18px var(--cyan); }
+  .os-badges { display: flex; gap: 16px; margin-top: 34px; }
+  .os-badge { flex: 1; padding: 18px 24px; display: flex; align-items: center; gap: 14px; font-size: 19px; }
+  .os-badge b { color: var(--green); }
+  .os-badge.warn b { color: var(--red); }
+
+  /* Scene 5 */
+  .quality-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; }
+  .q-card { padding: 28px 30px; }
+  .q-card .head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px; }
+  .q-card h3 { font-size: 26px; }
+  .q-card p { font-size: 18px; color: #a4c0d8; line-height: 1.7; }
+  .q-list { margin-top: 16px; display: flex; flex-direction: column; gap: 10px; }
+  .q-list div { display: flex; justify-content: space-between; font-size: 17px; color: #b8d3e7; }
+  .q-list .ok { color: var(--green); }
+  .q-icon { width: 48px; height: 48px; border-radius: 13px; display: flex; align-items: center; justify-content: center; font-size: 24px; background: rgba(34, 211, 238, 0.10); border: 1px solid rgba(34, 211, 238, 0.28); }
+
+  /* Scene 6 */
+  .rel-layout { display: grid; grid-template-columns: 1.1fr 0.95fr 1fr; gap: 30px; align-items: stretch; }
+  .checklist { padding: 26px 28px; }
+  .checklist h4, .pack h4 { font-size: 20px; color: var(--muted); letter-spacing: 2px; margin-bottom: 18px; }
+  .chk { display: flex; align-items: center; gap: 14px; font-size: 19px; padding: 11px 0; border-bottom: 1px solid rgba(120,160,190,.10); }
+  .chk:last-child { border-bottom: 0; }
+  .chk .box { width: 26px; height: 26px; border-radius: 7px; border: 1px solid rgba(52,211,153,.6); color: var(--green); display: flex; align-items: center; justify-content: center; font-size: 16px; flex: 0 0 26px; }
+  .coc-wrap { display: flex; align-items: center; justify-content: center; }
+  .coc {
+    width: 100%; padding: 32px 32px 104px; position: relative;
+    border: 1px solid rgba(245, 158, 11, 0.55);
+    background: linear-gradient(150deg, rgba(245,158,11,.09), rgba(12,27,46,.85));
+  }
+  .coc h4 { font-size: 18px; letter-spacing: 4px; color: #fbbf24; margin-bottom: 8px; }
+  .coc .no { font-size: 27px; font-weight: 800; letter-spacing: 0.5px; margin-bottom: 18px; }
+  .coc .row { display: flex; justify-content: space-between; font-size: 17px; color: #b9d2e6; padding: 7px 0; }
+  .stamp {
+    position: absolute; right: 26px; bottom: 24px;
+    border: 3px solid rgba(52, 211, 153, 0.75); color: var(--green);
+    padding: 8px 16px; border-radius: 8px; font-size: 20px; font-weight: 800;
+    letter-spacing: 2px; transform: rotate(-9deg);
+    background: rgba(4, 20, 16, 0.5);
+  }
+  .pack { padding: 26px 28px; }
+  .pack-row { display: flex; justify-content: space-between; align-items: center; font-size: 18px; padding: 11px 0; border-bottom: 1px dashed rgba(120,160,190,.16); }
+  .pack-row:last-child { border-bottom: 0; }
+  .ship-tip { margin-top: 30px; text-align: center; font-size: 20px; color: #ffd18a; letter-spacing: 1px; }
+
+  /* Scene 7 */
+  .trace-chain { display: flex; align-items: stretch; margin-top: 16px; }
+  .trace-node { flex: 1; padding: 26px 22px; min-width: 0; }
+  .trace-node .n { font-size: 15px; letter-spacing: 2px; color: var(--cyan); font-weight: 700; }
+  .trace-node h3 { font-size: 22px; margin: 10px 0 14px; }
+  .trace-node .id { font-size: 17px; color: #cfe7f8; word-break: break-all; line-height: 1.6; }
+  .trace-node .st { margin-top: 12px; }
+  .trace-arrow { width: 48px; display: flex; align-items: center; justify-content: center; color: rgba(34,211,238,.7); font-size: 28px; }
+  .trace-pulse-wrap { position: relative; height: 3px; margin: 30px 40px 0; background: rgba(34,211,238,.14); border-radius: 99px; }
+  .trace-pulse { position: absolute; top: -4px; width: 11px; height: 11px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 18px var(--gold); }
+  .trace-note { margin-top: 36px; display: flex; gap: 16px; justify-content: center; }
+
+  /* Scene 8 */
+  .outro { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; margin-top: -30px; }
+  .outro h2 { font-size: 74px; font-weight: 800; letter-spacing: 2px; text-align: center; line-height: 1.2; }
+  .outro h2 em { font-style: normal; color: var(--cyan); }
+  .outro .sub { margin-top: 22px; font-size: 27px; letter-spacing: 3px; }
+  .module-grid { margin-top: 54px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; width: 1280px; }
+  .module { padding: 22px 20px; text-align: center; font-size: 21px; color: #cfe6f7; }
+  .module b { display: block; font-size: 15px; letter-spacing: 2px; color: var(--cyan); margin-bottom: 8px; font-weight: 700; }
+  .outro-foot { margin-top: 46px; display: flex; gap: 18px; align-items: center; font-size: 19px; color: var(--muted); }
+
+  /* Footer */
+  .footer {
+    position: absolute; left: 64px; right: 64px; bottom: 34px;
+    display: flex; align-items: center; gap: 26px; z-index: 30;
+  }
+  .track { flex: 1; height: 4px; border-radius: 99px; background: rgba(120, 160, 190, 0.16); overflow: hidden; }
+  .track > i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #0ea5e9, #22d3ee, #67e8f9); box-shadow: 0 0 14px rgba(34,211,238,.6); }
+  .dots { display: flex; gap: 9px; }
+  .dots span { width: 8px; height: 8px; border-radius: 50%; background: rgba(120, 160, 190, 0.28); }
+  .dots span.on { background: var(--cyan); box-shadow: 0 0 10px var(--cyan); }
+  .timecode { font-size: 16px; color: var(--muted); letter-spacing: 1px; width: 150px; text-align: right; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="grid"></div>
+  <div class="glow a"></div>
+  <div class="glow b"></div>
+  <div class="scanline" id="scanline"></div>
+
+  <div class="topbar">
+    <div class="brand">
+      <div class="logo">
+        <svg viewBox="0 0 24 24"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1L15 22v-1.5L13 19v-5.5L21 16z"/></svg>
+      </div>
+      <div>
+        <div class="brand-name">AeroMachiningOS</div>
+        <div class="brand-sub">AS9100D · 质量闭环</div>
+      </div>
+    </div>
+    <div class="top-badge"><span class="dot"></span> 核心功能演示 · 批次级质量数据链</div>
+  </div>
+
+  <!-- 0 开场 -->
+  <section class="scene" id="s0">
+    <div class="intro-wrap">
+      <div class="ring" id="ring1" style="width: 420px; height: 420px; top: 150px;"></div>
+      <div class="ring" id="ring2" style="width: 620px; height: 620px; top: 50px;"></div>
+      <div class="intro-logo">
+        <svg viewBox="0 0 24 24"><path d="M21 16v-2l-8-5V3.5a1.5 1.5 0 0 0-3 0V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1L15 22v-1.5L13 19v-5.5L21 16z"/></svg>
+      </div>
+      <div class="intro-title" data-in="0.4" data-dur="0.9">AeroMachiningOS</div>
+      <div class="intro-sub" data-in="0.9" data-dur="0.8">航空高精密机加工 · 数字化质量闭环</div>
+      <div class="intro-line" data-in="1.3" data-dur="0.7"></div>
+      <div class="intro-chips" data-in="1.6" data-dur="0.8">
+        <span class="chip">销售订单</span>
+        <span class="chip">工程 / BOM / 工艺</span>
+        <span class="chip">生产执行</span>
+        <span class="chip">外协闭环</span>
+        <span class="chip">采购 / IQC</span>
+        <span class="chip">NCR / MRB / FAI</span>
+        <span class="chip">发货放行</span>
+        <span class="chip">批次级追溯</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 1 订单到工单 -->
+  <section class="scene center" id="s1">
+    <div class="scene-head">
+      <div class="kicker" data-in="0" data-dur="0.5">01 · 订单驱动</div>
+      <div class="title" data-in="0.15" data-dur="0.7">从销售订单到<em>可执行工单</em></div>
+      <div class="sub" data-in="0.4" data-dur="0.7">订单、生产订单、工单、批次多层联动，计划数量与产品版本全程受控</div>
+    </div>
+    <div class="order-flow">
+      <div class="card order-card" data-in="0.8" data-dur="0.7" data-dy="34">
+        <h3><span class="tag blue">销售订单</span> 客户需求</h3>
+        <div class="no mono">SO-2026-018</div>
+        <p>客户 COMAC · 产品：涡轮叶片支架 Rev.C</p>
+        <p>数量 120 件 · 交期 2026-12-28</p>
+        <p><span class="tag green">已评审</span></p>
+      </div>
+      <div class="flow-arrow" data-in="1.3" data-dur="0.5"><div class="stem"></div><div class="tip"></div></div>
+      <div class="card order-card" data-in="1.5" data-dur="0.7" data-dy="34">
+        <h3><span class="tag cyan">生产订单</span> 计划分解</h3>
+        <div class="no mono">PR-01</div>
+        <p>产品版本锁定 Rev.C · 计划 120 件</p>
+        <p>5 道工序 · 2 道外协 / 特殊过程</p>
+        <p><span class="tag green">已下达</span></p>
+      </div>
+      <div class="flow-arrow" data-in="2.1" data-dur="0.5"><div class="stem"></div><div class="tip"></div></div>
+      <div class="card order-card" data-in="2.3" data-dur="0.7" data-dy="34">
+        <h3><span class="tag gold">工单</span> 现场执行</h3>
+        <div class="no mono">OP10 → OP50</div>
+        <p>CNC 粗加工 / 精加工 / 去毛刺</p>
+        <p>热处理（外协）· 三坐标检验（关键特性）</p>
+        <p><span class="tag cyan">按序排产</span></p>
+      </div>
+    </div>
+    <div class="kpi-strip">
+      <div class="card kpi" data-in="3.1" data-dur="0.6"><div class="lbl">计划数量</div><div class="val"><span data-count="120" data-in="3.1" data-dur="0.9">0</span><small>件</small></div></div>
+      <div class="card kpi" data-in="3.25" data-dur="0.6"><div class="lbl">已完工</div><div class="val"><span data-count="96" data-in="3.25" data-dur="0.9">0</span><small>件</small></div></div>
+      <div class="card kpi" data-in="3.4" data-dur="0.6"><div class="lbl">在制工单</div><div class="val"><span data-count="4" data-in="3.4" data-dur="0.9">0</span><small>张</small></div></div>
+      <div class="card kpi" data-in="3.55" data-dur="0.6"><div class="lbl">准时交付率</div><div class="val"><span data-count="98.2" data-decimals="1" data-in="3.55" data-dur="0.9">0</span><small>%</small></div></div>
+    </div>
+  </section>
+
+  <!-- 2 工程与工艺 -->
+  <section class="scene center" id="s2">
+    <div class="scene-head">
+      <div class="kicker" data-in="0" data-dur="0.5">02 · 工程数据</div>
+      <div class="title" data-in="0.15" data-dur="0.7">产品、BOM 与<em>受控工艺路线</em></div>
+      <div class="sub" data-in="0.4" data-dur="0.7">关键特性、特殊过程、外协供应商与批准号随工艺路线一起发布</div>
+    </div>
+    <div class="eng-layout">
+      <div class="card routing">
+        <div class="routing-title">工艺路线 · RT-2026-011 · Rev.C · 已发布</div>
+        <div class="op-row" data-in="0.9" data-dur="0.5" data-dx="-20">
+          <div class="op-no">OP10</div><div class="op-name">CNC 粗加工</div>
+          <div class="op-meta"><span class="tag cyan">加工中心</span><span class="tag green">需检验</span></div>
+        </div>
+        <div class="op-row" data-in="1.05" data-dur="0.5" data-dx="-20">
+          <div class="op-no">OP20</div><div class="op-name">CNC 精加工</div>
+          <div class="op-meta"><span class="tag gold">关键工序</span><span class="tag green">关键特性 KC-01/02</span></div>
+        </div>
+        <div class="op-row" data-in="1.2" data-dur="0.5" data-dx="-20">
+          <div class="op-no">OP30</div><div class="op-name">去毛刺 / 清洗</div>
+          <div class="op-meta"><span class="tag cyan">手工工位</span></div>
+        </div>
+        <div class="op-row hl" data-in="1.35" data-dur="0.5" data-dx="-20">
+          <div class="op-no">OP40</div><div class="op-name">真空热处理</div>
+          <div class="op-meta"><span class="tag gold">特殊过程</span><span class="tag green">NADCAP 批准</span><span class="tag blue">外协供应商已指定</span></div>
+        </div>
+        <div class="op-row" data-in="1.5" data-dur="0.5" data-dx="-20">
+          <div class="op-no">OP50</div><div class="op-name">三坐标检验</div>
+          <div class="op-meta"><span class="tag green">需检验</span><span class="tag cyan">CMM</span></div>
+        </div>
+      </div>
+      <div class="side-stack">
+        <div class="card side-card" data-in="1.7" data-dur="0.6" data-dy="26">
+          <h4>BOM 物料清单</h4>
+          <div class="bom-row"><span>钛合金 Ti-6Al-4V 棒料</span><b>8.6 kg</b></div>
+          <div class="bom-row"><span>高温合金紧固件</span><b>12 件</b></div>
+          <div class="bom-row"><span>表面处理外协服务</span><b>1 项</b></div>
+          <div class="bom-row"><span>CoC 要求</span><b class="tag green">强制</b></div>
+        </div>
+        <div class="card side-card" data-in="2.0" data-dur="0.6" data-dy="26">
+          <h4>关键特性</h4>
+          <div class="kc"><span>KC-01 壁厚</span><span class="v">2.50 ± 0.05 mm</span></div>
+          <div class="kc"><span>KC-02 孔位度</span><span class="v">φ 0.02 mm</span></div>
+          <div class="kc"><span>检验覆盖</span><span class="v">100% 实测值</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3 生产执行 -->
+  <section class="scene center" id="s3">
+    <div class="scene-head">
+      <div class="kicker" data-in="0" data-dur="0.5">03 · 生产执行</div>
+      <div class="title" data-in="0.15" data-dur="0.7">派工、报工与<em>质量门禁</em></div>
+      <div class="sub" data-in="0.4" data-dur="0.7">数量、关键特性、回厂检验未满足时，报工达标也不会自动完工</div>
+    </div>
+    <div class="prod-layout">
+      <div class="card wo-table">
+        <div class="th"><span>工单</span><span>工序</span><span>计划</span><span>报工</span><span>进度</span><span>状态</span></div>
+        <div class="wo-row" data-in="0.9" data-dur="0.5">
+          <span class="no mono">PR-01-10</span><span>CNC 粗加工</span><span>20</span><span>20</span>
+          <div class="bar"><i data-bar="100" data-in="1.0" data-dur="0.9"></i></div><span class="tag green">已完成</span>
+        </div>
+        <div class="wo-row" data-in="1.15" data-dur="0.5">
+          <span class="no mono">PR-01-20</span><span>CNC 精加工</span><span>20</span><span>18</span>
+          <div class="bar"><i data-bar="90" data-in="1.25" data-dur="0.9"></i></div><span class="tag cyan">进行中</span>
+        </div>
+        <div class="wo-row" data-in="1.4" data-dur="0.5">
+          <span class="no mono">PR-01-40</span><span>真空热处理</span><span>20</span><span>20</span>
+          <div class="bar"><i data-bar="100" data-in="1.5" data-dur="0.9"></i></div><span class="tag gold">待回厂检验</span>
+        </div>
+        <div class="wo-row" data-in="1.65" data-dur="0.5">
+          <span class="no mono">PR-01-50</span><span>三坐标检验</span><span>20</span><span>16</span>
+          <div class="bar"><i data-bar="80" data-in="1.75" data-dur="0.9"></i></div><span class="tag cyan">进行中</span>
+        </div>
+        <div class="prod-kpis">
+          <div class="card kpi" data-in="2.2" data-dur="0.5"><div class="lbl">合格数量</div><div class="val"><span data-count="118" data-in="2.2" data-dur="0.8">0</span></div></div>
+          <div class="card kpi" data-in="2.3" data-dur="0.5"><div class="lbl">报废数量</div><div class="val"><span data-count="2" data-in="2.3" data-dur="0.8">0</span></div></div>
+          <div class="card kpi" data-in="2.4" data-dur="0.5"><div class="lbl">实际工时</div><div class="val"><span data-count="386" data-in="2.4" data-dur="0.8">0</span><small>h</small></div></div>
+        </div>
+      </div>
+      <div class="card gate" data-in="2.6" data-dur="0.7" data-dy="28">
+        <h4>完工门禁 · 全部通过才自动完工</h4>
+        <div class="gate-item" data-in="2.8" data-dur="0.5"><span class="ic">✓</span><span>累计报工数量 ≥ 计划数量</span></div>
+        <div class="gate-item" data-in="3.0" data-dur="0.5"><span class="ic">✓</span><span>关键特性 100% 检验合格 / 让步放行</span></div>
+        <div class="gate-item" data-in="3.2" data-dur="0.5"><span class="ic">✓</span><span>外协工序已回厂且回厂检验 PASSED</span></div>
+        <div class="gate-item" data-in="3.4" data-dur="0.5"><span class="ic">✓</span><span>不合格品 NCR 已关闭或 MRB 已批准</span></div>
+        <div class="gate-item" data-in="3.6" data-dur="0.5" style="color: var(--red);"><span class="ic" style="border-color: rgba(248,113,113,.6); color: var(--red);">!</span><span>任一未满足：保持运行，禁止完工放行</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4 外协闭环 -->
+  <section class="scene center" id="s4">
+    <div class="scene-head">
+      <div class="kicker" data-in="0" data-dur="0.5">04 · 外协闭环</div>
+      <div class="title" data-in="0.15" data-dur="0.7">批准供应商 · 数量批次 · <em>回厂强制检验</em></div>
+      <div class="sub" data-in="0.4" data-dur="0.7">外协在派工时建单，发出/回厂数量与炉批号全量记录，未检验不得完工</div>
+    </div>
+    <div class="os-flow">
+      <div class="card os-step" data-in="0.8" data-dur="0.55" data-dy="30">
+        <div class="n">STEP 1</div><h3>派工建单</h3>
+        <p>按工序指定供应商，或自动匹配有效的 PROCESS / ASL 批准</p>
+      </div>
+      <div class="os-arrow">›</div>
+      <div class="card os-step" data-in="1.15" data-dur="0.55" data-dy="30">
+        <div class="n">STEP 2</div><h3>发外协</h3>
+        <p>发出 20 件 · 供应商批次 SUP-LOT-001 · 炉批号 HEAT-001</p>
+      </div>
+      <div class="os-arrow">›</div>
+      <div class="card os-step" data-in="1.5" data-dur="0.55" data-dy="30">
+        <div class="n">STEP 3</div><h3>回厂登记</h3>
+        <p>必需文件齐套校验 · 回厂 20 件 · 报废 0 件</p>
+      </div>
+      <div class="os-arrow">›</div>
+      <div class="card os-step" data-in="1.85" data-dur="0.55" data-dy="30">
+        <div class="n">STEP 4</div><h3>回厂检验</h3>
+        <p>自动生成 OUTSOURCING_RETURN 检验 · 实测判定 PASSED</p>
+      </div>
+      <div class="os-arrow">›</div>
+      <div class="card os-step" data-in="2.2" data-dur="0.55" data-dy="30">
+        <div class="n">STEP 5</div><h3>工单完工</h3>
+        <p>回厂数量、检验结论、文件齐套全部满足后放行</p>
+      </div>
+    </div>
+    <div class="os-pulse-wrap"><div class="os-pulse" id="osPulse"></div></div>
+    <div class="os-badges">
+      <div class="card os-badge" data-in="3.0" data-dur="0.6"><span class="tag gold">NADCAP</span><span>供应商批准有效期校验 · <b>有效</b></span></div>
+      <div class="card os-badge" data-in="3.2" data-dur="0.6"><span class="tag green">批次追溯</span><span>供应商批次 / 炉批号 / 回厂数量 · <b>已记录</b></span></div>
+      <div class="card os-badge warn" data-in="3.4" data-dur="0.6"><span class="tag red">质量门禁</span><span>回厂检验未合格 · <b>禁止完工</b></span></div>
+    </div>
+  </section>
+
+  <!-- 5 质量与合规 -->
+  <section class="scene center" id="s5">
+    <div class="scene-head">
+      <div class="kicker" data-in="0" data-dur="0.5">05 · 质量与合规</div>
+      <div class="title" data-in="0.15" data-dur="0.7">来料、过程、不合格与<em>首件检验</em></div>
+      <div class="sub" data-in="0.4" data-dur="0.7">AS9100D 要求的证据链在同一套系统内闭环</div>
+    </div>
+    <div class="quality-grid">
+      <div class="card q-card" data-in="0.8" data-dur="0.6" data-dy="28">
+        <div class="head"><h3>IQC 来料检验</h3><div class="q-icon">⌁</div></div>
+        <p>抽样方案按物料/供应商配置，检查项逐项判定；合格才转在库，不合格自动生成 NCR。</p>
+        <div class="q-list">
+          <div><span>检查项</span><span class="ok">3 / 3 合格</span></div>
+          <div><span>批次状态</span><span class="ok">INSTOCK 在库</span></div>
+        </div>
+      </div>
+      <div class="card q-card" data-in="1.1" data-dur="0.6" data-dy="28">
+        <div class="head"><h3>CoC 与假冒件防控</h3><div class="q-icon">⛨</div></div>
+        <p>关键物料强制 CoC；来源、原厂批号、原产地与 DFARS 全程记录，可疑件一键隔离。</p>
+        <div class="q-list">
+          <div><span>CoC 证书</span><span class="ok">已校验</span></div>
+          <div><span>可疑件报告</span><span class="ok">SPR-2026-007 · 已关闭</span></div>
+        </div>
+      </div>
+      <div class="card q-card" data-in="1.4" data-dur="0.6" data-dy="28">
+        <div class="head"><h3>NCR / MRB 处置</h3><div class="q-icon">⚙</div></div>
+        <p>返工、返修、让步、报废、退货六种处置；返工自动建单，复检合格自动关闭。</p>
+        <div class="q-list">
+          <div><span>处置方式</span><span class="ok">REWORK 返工</span></div>
+          <div><span>复检结论</span><span class="ok">PASSED · 已关闭</span></div>
+        </div>
+      </div>
+      <div class="card q-card" data-in="1.7" data-dur="0.6" data-dy="28">
+        <div class="head"><h3>FAI / AS9102</h3><div class="q-icon">✦</div></div>
+        <p>Form 2 过程与 Form 3 特性逐项实测；关键特性必须录实测值，批准后才可放行。</p>
+        <div class="q-list">
+          <div><span>首件报告</span><span class="ok">FAI-20261123-004</span></div>
+          <div><span>状态</span><span class="ok">APPROVED 已批准</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6 发货放行 -->
+  <section class="scene center" id="s6">
+    <div class="scene-head">
+      <div class="kicker" data-in="0" data-dur="0.5">06 · 发货放行</div>
+      <div class="title" data-in="0.15" data-dur="0.7">放行检查 · CoC · <em>交付文件包</em></div>
+      <div class="sub" data-in="0.4" data-dur="0.7">所有证据齐备才能生成 CoC，未放行禁止发货</div>
+    </div>
+    <div class="rel-layout">
+      <div class="card checklist">
+        <h4>放行检查清单</h4>
+        <div class="chk" data-in="0.9" data-dur="0.4"><span class="box">✓</span>销售订单下工单全部完工</div>
+        <div class="chk" data-in="1.05" data-dur="0.4"><span class="box">✓</span>需检验工序检验合格 / 让步</div>
+        <div class="chk" data-in="1.2" data-dur="0.4"><span class="box">✓</span>关键特性 100% 覆盖</div>
+        <div class="chk" data-in="1.35" data-dur="0.4"><span class="box">✓</span>NCR 全部关闭</div>
+        <div class="chk" data-in="1.5" data-dur="0.4"><span class="box">✓</span>FAI 已批准（如适用）</div>
+        <div class="chk" data-in="1.65" data-dur="0.4"><span class="box">✓</span>材料证书 / 可疑批次无阻断</div>
+      </div>
+      <div class="coc-wrap">
+        <div class="card coc" data-in="2.2" data-dur="0.7" data-scale="1" data-dy="20">
+          <h4>CERTIFICATE OF CONFORMITY</h4>
+          <div class="no mono">COC-20261124-001</div>
+          <div class="row"><span>发货单</span><b>SHP-20261124-013</b></div>
+          <div class="row"><span>产品</span><b>涡轮叶片支架 Rev.C</b></div>
+          <div class="row"><span>数量</span><b>20 件</b></div>
+          <div class="row"><span>授权放行代表</span><b>QA / 李工</b></div>
+          <div class="stamp">符合 AS9100D</div>
+        </div>
+      </div>
+      <div class="card pack" data-in="2.6" data-dur="0.6" data-dy="24">
+        <h4>交付文件包</h4>
+        <div class="pack-row"><span>成品检验报告</span><span class="tag green">已归档</span></div>
+        <div class="pack-row"><span>材料 CoC / 炉批号</span><span class="tag green">已归档</span></div>
+        <div class="pack-row"><span>FAI 首件报告</span><span class="tag green">已归档</span></div>
+        <div class="pack-row"><span>NCR 关闭记录</span><span class="tag green">已归档</span></div>
+        <div class="pack-row"><span>外协回厂检验</span><span class="tag green">已归档</span></div>
+      </div>
+    </div>
+    <div class="ship-tip" data-in="3.4" data-dur="0.6">未放行或存在阻断项时，系统禁止确认发货</div>
+  </section>
+
+  <!-- 7 追溯 -->
+  <section class="scene center" id="s7">
+    <div class="scene-head">
+      <div class="kicker" data-in="0" data-dur="0.5">07 · 全链追溯</div>
+      <div class="title" data-in="0.15" data-dur="0.7">从材料批次到<em>客户交付</em></div>
+      <div class="sub" data-in="0.4" data-dur="0.7">正向 / 反向一键追溯，每一件产品都有完整证据链</div>
+    </div>
+    <div class="trace-chain">
+      <div class="card trace-node" data-in="0.8" data-dur="0.5" data-dy="24">
+        <div class="n">材料</div><h3>批次入库</h3>
+        <div class="id mono">Ti-6Al-4V<br/>LOT-2026-0418</div>
+        <div class="st"><span class="tag green">CoC 已校验</span></div>
+      </div>
+      <div class="trace-arrow">›</div>
+      <div class="card trace-node" data-in="1.1" data-dur="0.5" data-dy="24">
+        <div class="n">消耗</div><h3>工单用料</h3>
+        <div class="id mono">PR-01-10<br/>领用 8.6 kg</div>
+        <div class="st"><span class="tag cyan">批次绑定</span></div>
+      </div>
+      <div class="trace-arrow">›</div>
+      <div class="card trace-node" data-in="1.4" data-dur="0.5" data-dy="24">
+        <div class="n">过程</div><h3>工序检验</h3>
+        <div class="id mono">OP20 / OP40 / OP50<br/>实测值 + 判定</div>
+        <div class="st"><span class="tag green">全部合格</span></div>
+      </div>
+      <div class="trace-arrow">›</div>
+      <div class="card trace-node" data-in="1.7" data-dur="0.5" data-dy="24">
+        <div class="n">成品</div><h3>序列号</h3>
+        <div class="id mono">SN-2026-018-001<br/>~ SN-2026-018-020</div>
+        <div class="st"><span class="tag gold">唯一标识</span></div>
+      </div>
+      <div class="trace-arrow">›</div>
+      <div class="card trace-node" data-in="2.0" data-dur="0.5" data-dy="24">
+        <div class="n">交付</div><h3>发货单</h3>
+        <div class="id mono">SHP-20261124-013<br/>COC-20261124-001</div>
+        <div class="st"><span class="tag green">已放行</span></div>
+      </div>
+    </div>
+    <div class="trace-pulse-wrap"><div class="trace-pulse" id="tracePulse"></div></div>
+    <div class="trace-note">
+      <span class="chip" data-in="2.8" data-dur="0.5">按批次 / 序列号 / 工单号检索</span>
+      <span class="chip" data-in="3.0" data-dur="0.5">材料 → 工单 → 检验 → 发货 全链证据</span>
+      <span class="chip" data-in="3.2" data-dur="0.5">保存期内随时可查</span>
+    </div>
+  </section>
+
+  <!-- 8 结尾 -->
+  <section class="scene" id="s8">
+    <div class="outro">
+      <h2 data-in="0.2" data-dur="0.8">从订单到交付，<em>一条质量数据链</em></h2>
+      <div class="sub" data-in="0.7" data-dur="0.7">AeroMachiningOS · AS9100D 数字化质量闭环</div>
+      <div class="module-grid">
+        <div class="card module" data-in="1.1" data-dur="0.5" data-dy="18"><b>01</b>销售订单与评审</div>
+        <div class="card module" data-in="1.2" data-dur="0.5" data-dy="18"><b>02</b>工程 / BOM / 工艺</div>
+        <div class="card module" data-in="1.3" data-dur="0.5" data-dy="18"><b>03</b>生产派工与报工</div>
+        <div class="card module" data-in="1.4" data-dur="0.5" data-dy="18"><b>04</b>外协批准与回厂检验</div>
+        <div class="card module" data-in="1.5" data-dur="0.5" data-dy="18"><b>05</b>采购 / ASL / IQC</div>
+        <div class="card module" data-in="1.6" data-dur="0.5" data-dy="18"><b>06</b>NCR / MRB / FAI</div>
+        <div class="card module" data-in="1.7" data-dur="0.5" data-dy="18"><b>07</b>发货放行与 CoC</div>
+        <div class="card module" data-in="1.8" data-dur="0.5" data-dy="18"><b>08</b>批次级全链追溯</div>
+      </div>
+      <div class="outro-foot" data-in="2.4" data-dur="0.6">
+        <span class="tag gold">AS9100D</span>
+        <span>关键特性 · 特殊过程 · 首件检验 · 放行控制</span>
+      </div>
+    </div>
+  </section>
+
+  <div class="footer">
+    <div class="track"><i id="progress"></i></div>
+    <div class="dots" id="dots"></div>
+    <div class="timecode mono" id="timecode">00:00 / 00:58</div>
+  </div>
+</div>
+<script>
+  const BOUNDS = [0, 5.5, 12, 18.5, 25, 32, 39, 46, 52, 58];
+  const TOTAL = BOUNDS[BOUNDS.length - 1];
+  const sceneEls = Array.from(document.querySelectorAll('.scene'));
+  const progressEl = document.getElementById('progress');
+  const timecodeEl = document.getElementById('timecode');
+  const dotsEl = document.getElementById('dots');
+  const scanline = document.getElementById('scanline');
+  const osPulse = document.getElementById('osPulse');
+  const tracePulse = document.getElementById('tracePulse');
+
+  sceneEls.forEach(() => {
+    const s = document.createElement('span');
+    dotsEl.appendChild(s);
+  });
+  const dotEls = Array.from(dotsEl.children);
+
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const easeOut = (p) => 1 - Math.pow(1 - p, 3);
+  const pad2 = (n) => String(n).padStart(2, '0');
+
+  function fmtTime(sec) {
+    return `${pad2(Math.floor(sec / 60))}:${pad2(Math.floor(sec % 60))}`;
+  }
+
+  function renderScene(scene, lt) {
+    scene.querySelectorAll('[data-in]').forEach((el) => {
+      const start = parseFloat(el.dataset.in || '0');
+      const dur = parseFloat(el.dataset.dur || '0.6');
+      const p = clamp((lt - start) / dur, 0, 1);
+      const e = easeOut(p);
+      el.style.opacity = String(e);
+      const dy = parseFloat(el.dataset.dy || '0') * (1 - e);
+      const dx = parseFloat(el.dataset.dx || '0') * (1 - e);
+      const scale = el.dataset.scale ? 0.92 + 0.08 * e : 1;
+      el.style.transform = `translate(${dx}px, ${dy}px) scale(${scale})`;
+      if (el.dataset.count !== undefined) {
+        const target = parseFloat(el.dataset.count);
+        const decimals = parseInt(el.dataset.decimals || '0', 10);
+        el.textContent = (target * e).toFixed(decimals);
+      }
+      if (el.dataset.bar !== undefined) {
+        el.style.width = `${parseFloat(el.dataset.bar) * e}%`;
+      }
+    });
+  }
+
+  function seek(t) {
+    const time = clamp(t, 0, TOTAL);
+    let idx = 0;
+    for (let i = 0; i < sceneEls.length; i++) {
+      if (time >= BOUNDS[i]) idx = i;
+    }
+    const lt = time - BOUNDS[idx];
+    sceneEls.forEach((el, i) => el.classList.toggle('active', i === idx));
+    renderScene(sceneEls[idx], lt);
+
+    progressEl.style.width = `${(time / TOTAL) * 100}%`;
+    timecodeEl.textContent = `${fmtTime(time)} / ${fmtTime(TOTAL)}`;
+    dotEls.forEach((d, i) => d.classList.toggle('on', i === idx));
+
+    // 开场扫描线
+    if (idx === 0) {
+      const p = clamp(lt / 5.5, 0, 1);
+      scanline.style.opacity = String(0.7 * Math.sin(Math.PI * p));
+      scanline.style.top = `${80 + p * 920}px`;
+    } else {
+      scanline.style.opacity = '0';
+    }
+
+    // 外协流程脉冲
+    if (idx === 4) {
+      const p = (lt * 0.22) % 1;
+      osPulse.style.left = `${p * 96}%`;
+      osPulse.style.opacity = '1';
+    }
+    // 追溯脉冲
+    if (idx === 7) {
+      const p = (lt * 0.2) % 1;
+      tracePulse.style.left = `${p * 96}%`;
+      tracePulse.style.opacity = '1';
+    }
+
+    // 开场圆环呼吸
+    if (idx === 0) {
+      const phase = (lt % 2.4) / 2.4;
+      const r1 = document.getElementById('ring1');
+      const r2 = document.getElementById('ring2');
+      r1.style.transform = `scale(${0.96 + phase * 0.06})`;
+      r1.style.opacity = String(0.55 - phase * 0.25);
+      r2.style.transform = `scale(${0.97 + phase * 0.04})`;
+      r2.style.opacity = String(0.35 - phase * 0.15);
+    }
+
+    return idx;
+  }
+
+  function fitStage() {
+    const stage = document.getElementById('stage');
+    const s = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+    stage.style.transform = `scale(${s})`;
+    stage.style.left = `${(window.innerWidth - 1920 * s) / 2}px`;
+    stage.style.top = `${(window.innerHeight - 1080 * s) / 2}px`;
+  }
+  window.addEventListener('resize', fitStage);
+  fitStage();
+
+  window.seek = seek;
+
+  const params = new URLSearchParams(location.search);
+  if (params.get('capture') !== '1') {
+    let start = null;
+    let paused = false;
+    let pausedAt = 0;
+    function loop(now) {
+      if (start === null) start = now;
+      if (!paused) {
+        const t = (now - start) / 1000;
+        if (t >= TOTAL) {
+          seek(TOTAL);
+        } else {
+          seek(t);
+        }
+        if (t >= TOTAL + 1.2) start = now + 1200;
+      }
+      requestAnimationFrame(loop);
+    }
+    requestAnimationFrame(loop);
+    window.addEventListener('click', () => {
+      if (paused) {
+        start = performance.now() - pausedAt * 1000;
+        paused = false;
+      } else {
+        pausedAt = (performance.now() - start) / 1000;
+        paused = true;
+      }
+    });
+  } else {
+    seek(parseFloat(params.get('t') || '0'));
+  }
+</script>
+</body>
+</html>

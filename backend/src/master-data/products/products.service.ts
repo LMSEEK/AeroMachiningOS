@@ -5,25 +5,28 @@ import { AuditService } from '../../common/services/audit.service';
 export interface CreateProductDto {
   code: string;
   name: string;
-  customerId?: string;
+  description?: string;
+  faiRequired?: boolean;
+  isSerialized?: boolean;
 }
 
 export interface UpdateProductDto {
   name?: string;
-  customerId?: string;
+  description?: string;
   status?: string;
+  faiRequired?: boolean;
+  isSerialized?: boolean;
 }
 
 export interface CreateProductRevisionDto {
   productId: string;
-  revision: string;
-  drawingNo?: string;
+  revisionNo: string;
+  description?: string;
 }
 
 export interface UpdateProductRevisionDto {
-  drawingNo?: string;
-  status?: string;
-  effectiveAt?: string;
+  description?: string;
+  effectiveAt?: Date | null;
 }
 
 @Injectable()
@@ -63,7 +66,6 @@ export class ProductsService {
 
     return this.prisma.product.findMany({
       where,
-      include: { revisions: true },
       orderBy: { createdAt: 'desc' },
     });
   }
@@ -82,7 +84,6 @@ export class ProductsService {
   async findByCode(code: string) {
     const product = await this.prisma.product.findUnique({
       where: { code },
-      include: { revisions: true },
     });
     if (!product) {
       throw new NotFoundException('产品不存在');
@@ -98,8 +99,10 @@ export class ProductsService {
 
     const oldValue = {
       name: product.name,
-      customerId: product.customerId,
+      description: product.description,
       status: product.status,
+      faiRequired: product.faiRequired,
+      isSerialized: product.isSerialized,
     };
 
     const updated = await this.prisma.product.update({
@@ -148,15 +151,13 @@ export class ProductsService {
       throw new NotFoundException('产品不存在');
     }
 
-    const existingRevision = await this.prisma.productRevision.findUnique({
-      where: { productId_revision: { productId: dto.productId, revision: dto.revision } },
-    });
-    if (existingRevision) {
-      throw new ConflictException('该版本已存在');
-    }
-
     const revision = await this.prisma.productRevision.create({
-      data: dto,
+      data: {
+        productId: dto.productId,
+        revisionNo: dto.revisionNo,
+        description: dto.description,
+        status: 'ACTIVE',
+      },
     });
 
     await this.auditService.log(
@@ -185,8 +186,8 @@ export class ProductsService {
     }
 
     const oldValue = {
-      drawingNo: revision.drawingNo,
-      status: revision.status,
+      revisionNo: revision.revisionNo,
+      description: revision.description,
       effectiveAt: revision.effectiveAt,
     };
 

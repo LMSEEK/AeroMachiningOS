@@ -1,17 +1,120 @@
+import './config/env';
 import { NestFactory } from '@nestjs/core';
+import { ValidationPipe, Logger } from '@nestjs/common';
 import { AppModule } from './app.module';
-import { ValidationPipe } from '@nestjs/common';
+import { PrismaService } from './prisma/prisma.service';
+import { AllExceptionsFilter } from './common/filters/http-exception.filter';
+import { RequestLoggingInterceptor } from './common/interceptors/request-logging.interceptor';
 
 async function bootstrap() {
+  const logger = new Logger('Bootstrap');
   const app = await NestFactory.create(AppModule);
-  
-  app.useGlobalPipes(new ValidationPipe({
-    whitelist: true,
-    transform: true,
-  }));
-  
-  app.enableCors();
-  
-  await app.listen(3000);
+
+  const httpAdapter = app.getHttpAdapter();
+  const instance = httpAdapter.getInstance();
+
+  // 隐藏服务端框架信息，减少指纹暴露
+  instance.disable('x-powered-by');
+  // 位于反向代理（Nginx / 负载均衡）之后时，正确解析客户端 IP
+  instance.set('trust proxy', 1);
+
+  // 基础安全响应头（不引入额外依赖，直接以中间件注入）
+  app.use((req: any, res: any, next: () => void) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('X-XSS-Protection', '0');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader(
+      'Permissions-Policy',
+      'geolocation=(), microphone=(), camera=()',
+    );
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+    );
+    if (process.env.NODE_ENV === 'production') {
+      res.setHeader(
+        'Strict-Transport-Security',
+        'max-age=31536000; includeSubDomains',
+      );
+    }
+    next();
+  });
+
+  // CORS 白名单：生产环境必须显式配置，未配置时拒绝跨域访问
+  const corsEnv = (process.env.CORS_ORIGINS || '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+
+  if (corsEnv.length > 0) {
+    app.enableCors({
+      origin: corsEnv,
+      credentials: true,
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+      allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id'],
+      exposedHeaders: ['X-Request-Id'],
+      maxAge: 86400,
+    });
+  } else if (process.env.NODE_ENV === 'production') {
+    logger.warn(
+      'CORS_ORIGINS 未配置：生产环境将拒绝所有跨域请求。请设置允许的前端域名。',
+    );
+    app.enableCors({ origin: false });
+  } else {
+    // 开发环境未配置时允许本机联调
+    app.enableCors({ origin: true, credentials: true });
+  }
+
+  app.useGlobalPipes(
+    new ValidationPipe({
+      whitelist: true,
+      transform: true,
+      forbidNonWhitelisted: false,
+    }),
+  );
+
+  app.useGlobalFilters(new AllExceptionsFilter());
+  app.useGlobalInterceptors(app.get(RequestLoggingInterceptor));
+
+  // 健康检查（供容器/负载均衡探活，无需鉴权）：同时校验数据库连通性
+  instance.get('/health', async (req: any, res: any) => {
+    const base = {
+      service: 'aeromachiningos-backend',
+      timestamp: new Date().toISOString(),
+      uptime: process.uptime(),
+    };
+    try {
+      const prisma = app.get(PrismaService);
+      await prisma.$queryRawUnsafe('SELECT 1');
+      res.status(200).json({ status: 'ok', database: 'up', ...base });
+    } catch (error) {
+      res.status(503).json({
+        status: 'error',
+        database: 'down',
+        message: (error as Error).message,
+        ...base,
+      });
+    }
+  });
+
+  // 优雅关闭：收到 SIGTERM/SIGINT 时触发 onModuleDestroy 等钩子（Prisma/Redis 断开）
+  app.enableShutdownHooks();
+
+  // 兜底：若关闭过程超过 8s 未完成则强制退出（配合 Docker stop 的 10s 超时）
+  const forceExit = (signal: string) =>
+    setTimeout(() => {
+      logger.error(`优雅关闭超时（${signal}），强制退出`);
+      process.exit(1);
+    }, 8000).unref();
+  process.once('SIGTERM', () => forceExit('SIGTERM'));
+  process.once('SIGINT', () => forceExit('SIGINT'));
+
+  const port = parseInt(process.env.PORT || '3000', 10);
+  const host = process.env.HOST || '0.0.0.0';
+
+  await app.listen(port, host);
+  logger.log(`AeroMachiningOS backend listening on http://${host}:${port}`);
 }
+
 bootstrap();

@@ -15,6 +15,12 @@ import { OutsourcingModule } from './outsourcing/outsourcing.module';
 import { ShipmentModule } from './shipment/shipment.module';
 import { FinanceModule } from './finance/finance.module';
 import { DashboardModule } from './dashboard/dashboard.module';
+import { MrpModule } from './mrp/mrp.module';
+import { EmployeesModule } from './employees/employees.module';
+import { TraceabilityModule } from './traceability/traceability.module';
+import { GaugesModule } from './gauges/gauges.module';
+import { WorkCentersModule } from './work-centers/work-centers.module';
+import { StorageModule } from './storage/storage.module';
 
 @Module({
   imports: [
@@ -34,6 +40,12 @@ import { DashboardModule } from './dashboard/dashboard.module';
     ShipmentModule,
     FinanceModule,
     DashboardModule,
+    MrpModule,
+    EmployeesModule,
+    TraceabilityModule,
+    GaugesModule,
+    WorkCentersModule,
+    StorageModule,
   ],
 })
 export class AppModule {}

@@ -1,0 +1,1444 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AeroMachiningOS 商业化就绪评估与部署运行手册</title>
+<style>
+  :root{
+    --navy:#12304f; --navy2:#1b4570; --blue:#1f5c99; --blue-l:#e8f0f9;
+    --ink:#1c2733; --grey:#5b6b7c; --line:#d7dee7; --bg:#f6f8fb;
+    --green:#2e7d32; --amber:#b26a00; --red:#b3261e;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    font-family:"Microsoft YaHei","PingFang SC","Segoe UI",Arial,sans-serif;
+    font-size:10.2pt; line-height:1.72; color:var(--ink);
+    -webkit-print-color-adjust:exact; print-color-adjust:exact;
+  }
+  /* ---------- 封面 ---------- */
+  .cover{
+    height:246mm; background:linear-gradient(150deg,#0d2438 0%,#12304f 45%,#1b4570 100%);
+    color:#fff; padding:26mm 20mm 18mm; display:flex; flex-direction:column; justify-content:space-between;
+    break-after:page;
+  }
+  .cover-brand{letter-spacing:5px; font-size:10pt; color:#8fb8de; font-weight:600;}
+  .cover h1{font-size:31pt; line-height:1.32; margin:10mm 0 4mm; font-weight:700; letter-spacing:1px;}
+  .cover .sub{font-size:12pt; color:#c9dcee; margin:0; font-weight:400;}
+  .cover .rule{width:34mm;height:3px;background:#5fa8e8;margin:8mm 0;}
+  .cover .tags{font-size:9pt;color:#9fc4e6;letter-spacing:1px;}
+  .cover-meta{width:100%;border-top:1px solid rgba(255,255,255,.28);padding-top:6mm;font-size:9pt;color:#d5e4f2;}
+  .cover-meta table{width:100%;border-collapse:collapse;}
+  .cover-meta tr,
+  .cover-meta td{padding:2px 0;vertical-align:top;border:none !important;background:transparent !important;}
+  .cover-meta td:first-child{width:24mm;color:#8fb8de;}
+  .cover-foot{font-size:8pt;color:#7fa3c4;border-top:1px solid rgba(255,255,255,.18);padding-top:4mm;}
+  /* ---------- 目录 ---------- */
+  .toc{padding:0 0 6mm;}
+  .toc h2{border:none;padding:0;margin:0 0 6mm;font-size:19pt;color:var(--navy);}
+  .toc-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 10mm;}
+  .toc-item{display:flex;gap:4mm;padding:2.6mm 0;border-bottom:1px dashed var(--line);font-size:9.6pt;}
+  .toc-no{width:9mm;color:var(--blue);font-weight:700;}
+  .toc-t{font-weight:600;}
+  .toc-d{color:var(--grey);font-size:8.8pt;display:block;}
+  .toc-note{margin-top:8mm;padding:5mm 6mm;background:var(--bg);border-left:3px solid var(--blue);font-size:9pt;color:var(--grey);}
+  /* ---------- 标题 ---------- */
+  h2.chapter{
+    break-before:page; font-size:18pt; color:var(--navy); margin:0 0 2mm;
+    padding-bottom:3mm; border-bottom:2.5px solid var(--navy);
+  }
+  h2.chapter .cn{font-size:10pt;color:var(--blue);font-weight:600;letter-spacing:3px;display:block;margin-bottom:2mm;}
+  h3{font-size:12.6pt;color:var(--navy);margin:7mm 0 2.5mm;padding-left:3mm;border-left:4px solid var(--blue);}
+  h4{font-size:10.6pt;color:var(--navy2);margin:5mm 0 1.5mm;}
+  h2.chapter,h3,h4{break-after:avoid;}
+  p{margin:2.2mm 0;}
+  .lead{font-size:10.6pt;color:#33465a;background:var(--bg);border-left:3px solid var(--blue);padding:4mm 5mm;margin:4mm 0 6mm;}
+  /* ---------- 表格 ---------- */
+  table{width:100%;border-collapse:collapse;margin:3mm 0 5mm;font-size:8.9pt;line-height:1.55;}
+  caption{caption-side:top;text-align:left;font-size:8.8pt;color:var(--grey);padding:0 0 1.5mm;font-weight:600;}
+  th{background:#e9eff6;color:var(--navy);text-align:left;font-weight:700;border:0.6pt solid var(--line);padding:2.2mm 2.4mm;}
+  td{border:0.6pt solid var(--line);padding:2mm 2.4mm;vertical-align:top;}
+  tbody tr:nth-child(even) td{background:#fbfcfe;}
+  td.c,th.c{text-align:center;}
+  td.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;}
+  tr{break-inside:avoid;}
+  .tag{display:inline-block;padding:0.5mm 2mm;border-radius:2px;font-size:7.6pt;font-weight:700;white-space:nowrap;}
+  .tag.red{background:#fdecea;color:var(--red);border:0.5pt solid #f3c3bf;}
+  .tag.amber{background:#fff4e0;color:var(--amber);border:0.5pt solid #f0d3a0;}
+  .tag.green{background:#e8f5e9;color:var(--green);border:0.5pt solid #bfe0c1;}
+  .tag.blue{background:var(--blue-l);color:var(--blue);border:0.5pt solid #c4d8ec;}
+  /* ---------- 结论框 ---------- */
+  .verdict{border:1.2pt solid var(--navy);background:#f2f6fa;padding:5mm 6mm;margin:4mm 0 6mm;}
+  .verdict .q{font-size:9pt;color:var(--grey);letter-spacing:1px;margin:0 0 1.5mm;}
+  .verdict .a{font-size:13.2pt;font-weight:700;color:var(--navy);line-height:1.55;margin:0;}
+  .verdict .a em{font-style:normal;color:var(--red);}
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:4mm 6mm;margin:3mm 0 5mm;}
+  .card{border:0.7pt solid var(--line);background:#fff;padding:4mm 4.5mm;break-inside:avoid;}
+  .card .h{font-weight:700;color:var(--navy);font-size:9.8pt;margin-bottom:1.5mm;}
+  .card ul{margin:1mm 0 0;padding-left:4.5mm;font-size:8.9pt;}
+  .card li{margin:0.8mm 0;}
+  .callout{padding:3.5mm 5mm;margin:3mm 0 5mm;font-size:9.2pt;border-left:3px solid var(--blue);background:var(--bg);}
+  .callout.warn{border-left-color:var(--red);background:#fdf5f4;}
+  .callout.ok{border-left-color:var(--green);background:#f1f8f2;}
+  .callout.info{border-left-color:var(--amber);background:#fffaf1;}
+  .callout b{color:var(--navy);}
+  /* ---------- 代码 ---------- */
+  pre{
+    background:#f4f6f9;border:0.6pt solid #e0e5ec;border-left:3px solid var(--blue);
+    padding:3mm 4mm;margin:2.5mm 0 4mm;font-family:Consolas,"Cascadia Mono","Courier New",monospace;
+    font-size:8.2pt;line-height:1.55;white-space:pre-wrap;word-break:break-word;color:#22303f;break-inside:avoid;
+  }
+  code{font-family:Consolas,"Cascadia Mono","Courier New",monospace;font-size:8.4pt;background:#eef1f5;padding:0 1mm;border-radius:2px;}
+  pre code{background:none;padding:0;font-size:inherit;}
+  /* ---------- 图表 ---------- */
+  figure{margin:4mm 0 6mm;break-inside:avoid;}
+  figure svg{width:100%;height:auto;display:block;}
+  figcaption{font-size:8.6pt;color:var(--grey);text-align:center;margin-top:2mm;}
+  .svg-box{border:0.6pt solid var(--line);padding:4mm;background:#fff;}
+  /* ---------- 其他 ---------- */
+  .kpi-row{display:grid;grid-template-columns:repeat(4,1fr);gap:3mm;margin:4mm 0 6mm;}
+  .kpi{border:0.7pt solid var(--line);padding:3.5mm;text-align:center;background:#fff;}
+  .kpi .n{font-size:19pt;font-weight:700;color:var(--navy);line-height:1.2;}
+  .kpi .l{font-size:8.2pt;color:var(--grey);margin-top:1mm;}
+  .kpi.red .n{color:var(--red);} .kpi.amber .n{color:var(--amber);} .kpi.green .n{color:var(--green);}
+  .steps{counter-reset:st;margin:3mm 0;}
+  .step{position:relative;padding:0 0 3mm 12mm;break-inside:avoid;}
+  .step:before{counter-increment:st;content:counter(st);position:absolute;left:0;top:0;width:7mm;height:7mm;
+    background:var(--navy);color:#fff;font-size:8.5pt;font-weight:700;text-align:center;line-height:7mm;border-radius:50%;}
+  .step .t{font-weight:700;color:var(--navy);font-size:10pt;margin-bottom:1mm;}
+  .small{font-size:8.6pt;color:var(--grey);}
+  .mono{font-family:Consolas,monospace;font-size:8.6pt;}
+  .checklist td:first-child{text-align:center;width:9mm;}
+  .checklist td:nth-child(2){width:42%;}
+  .footer-line{margin-top:8mm;padding-top:3mm;border-top:0.6pt solid var(--line);font-size:8pt;color:var(--grey);}
+  .sig{display:grid;grid-template-columns:1fr 1fr;gap:8mm;margin-top:8mm;}
+  .sig div{border-top:0.8pt solid #99a7b6;padding-top:2mm;font-size:8.8pt;color:var(--grey);}
+  .nobreak{break-inside:avoid;}
+  @media print{
+    body{font-size:10pt;}
+    .cover{height:247mm;}
+    h2.chapter{break-before:page;}
+    .toc{break-after:page;}
+    a{color:inherit;text-decoration:none;}
+  }
+</style>
+</head>
+<body>
+
+<!-- ============ 封面 ============ -->
+<section class="cover">
+  <div>
+    <div class="cover-brand">AEROMACHININGOS · 航空高精密机加工数字化平台</div>
+    <div class="rule"></div>
+    <h1>商业化就绪评估<br>与部署运行手册</h1>
+    <p class="sub">生产运行可行性 · 私有化安装指南 · 商业模式设计</p>
+    <p class="tags">READINESS ASSESSMENT &nbsp;/&nbsp; ON-PREMISE DEPLOYMENT &nbsp;/&nbsp; BUSINESS MODEL</p>
+  </div>
+  <div class="cover-meta">
+    <table>
+      <tr><td>文档版本</td><td>V1.0</td></tr>
+      <tr><td>事实基准日</td><td>2026-11-29（基于当前工作区代码、配置与构建产物）</td></tr>
+      <tr><td>评估对象</td><td>单租户私有化部署（单工厂 / 集团单实例），100 人以内使用规模</td></tr>
+      <tr><td>文档性质</td><td>内部决策 + 对客交付底稿。安装章节可直接作为实施 SOP 使用</td></tr>
+    </table>
+  </div>
+  <div class="cover-foot">
+    本手册中的结论以代码事实为依据，不包含未经验证的能力承诺。涉及价格与 SLA 的章节为建议区间，最终以商务合同为准。
+  </div>
+</section>
+
+<!-- ============ 目录 ============ -->
+<section class="toc">
+  <h2>目录</h2>
+  <div class="toc-grid">
+    <div>
+      <div class="toc-item"><span class="toc-no">01</span><span><span class="toc-t">结论摘要</span><span class="toc-d">三句话结论、评分表、场景判定</span></span></div>
+      <div class="toc-item"><span class="toc-no">02</span><span><span class="toc-t">现状核查</span><span class="toc-d">功能范围、工程化事实、证据清单</span></span></div>
+      <div class="toc-item"><span class="toc-no">03</span><span><span class="toc-t">生产差距与优先级</span><span class="toc-d">P0 阻断项、P1、P2 与工作量</span></span></div>
+      <div class="toc-item"><span class="toc-no">04</span><span><span class="toc-t">部署架构与容量</span><span class="toc-d">四种形态、100 人规模测算、端口规划</span></span></div>
+      <div class="toc-item"><span class="toc-no">05</span><span><span class="toc-t">方案一：Linux 单机部署</span><span class="toc-d">从裸机到 HTTPS 上线的完整步骤</span></span></div>
+      <div class="toc-item"><span class="toc-no">06</span><span><span class="toc-t">方案二：Docker Compose</span><span class="toc-d">镜像、编排、迁移与初始化</span></span></div>
+    </div>
+    <div>
+      <div class="toc-item"><span class="toc-no">07</span><span><span class="toc-t">高可用与 Windows 部署</span><span class="toc-d">双机热备、数据库流复制、Windows Server</span></span></div>
+      <div class="toc-item"><span class="toc-no">08</span><span><span class="toc-t">备份、恢复、升级与回滚</span><span class="toc-d">RPO/RTO、脚本、演练与版本策略</span></span></div>
+      <div class="toc-item"><span class="toc-no">09</span><span><span class="toc-t">安全加固与运维</span><span class="toc-d">必须修改的代码项、监控与日志</span></span></div>
+      <div class="toc-item"><span class="toc-no">10</span><span><span class="toc-t">上线验收清单</span><span class="toc-d">功能、性能、安全、运维共 24 项</span></span></div>
+      <div class="toc-item"><span class="toc-no">11</span><span><span class="toc-t">商业模式设计</span><span class="toc-d">定价、收入结构、SLA、合同与渠道</span></span></div>
+      <div class="toc-item"><span class="toc-no">12</span><span><span class="toc-t">路线图与 Go/No-Go</span><span class="toc-d">0–12 个月节奏与决策门槛</span></span></div>
+    </div>
+  </div>
+  <div class="toc-note">
+    <b>阅读建议：</b>决策者阅读第 1、3、11、12 章；实施工程师按第 4–10 章执行；销售与售前使用第 2、11 章。第 5 章为 Ubuntu 22.04/24.04 LTS 的完整命令级手册，其他发行版需替换包管理命令。
+  </div>
+</section>
+
+<!-- ============ 1 结论摘要 ============ -->
+<h2 class="chapter"><span class="cn">CHAPTER 01</span>结论摘要</h2>
+
+<div class="verdict">
+  <p class="q">核心问题：目前的系统是否满足实际生产运行与商业化部署？</p>
+  <p class="a">功能已经达到“可演示、可试点”的成熟度，<em>但工程化与交付能力不足，当前不具备直接对外商业化交付的条件</em>。完成 8 项 P0 阻断项（约 18–27 人日）后，可支撑单工厂单租户私有化试点；要作为标准商业产品批量交付，还需 3–4 个月的产品化建设。</p>
+</div>
+
+<div class="kpi-row">
+  <div class="kpi green"><div class="n">21</div><div class="l">后端业务模块</div></div>
+  <div class="kpi green"><div class="n">40+</div><div class="l">数据模型</div></div>
+  <div class="kpi amber"><div class="n">56</div><div class="l">综合就绪分（/100）</div></div>
+  <div class="kpi red"><div class="n">8</div><div class="l">P0 阻断项</div></div>
+</div>
+
+<h3>1.1 三句话结论</h3>
+<table>
+  <thead><tr><th style="width:26%">判断项</th><th style="width:16%">结论</th><th>依据</th></tr></thead>
+  <tbody>
+    <tr><td>能否在客户现场直接上线（今天）</td><td><span class="tag red">不可以</span></td><td>数据库仍为 SQLite（schema 与 .env 不一致）、无登录防护、附件不落盘、无备份与进程守护，且迁移文件未纳入版本库。</td></tr>
+    <tr><td>能否做单工厂内部试点（影子运行）</td><td><span class="tag amber">有条件可以</span></td><td>业务链路完整、质量门禁在后端强制生效、审计日志覆盖 176 处调用；需先完成数据库切换与账号口令治理。</td></tr>
+    <tr><td>能否作为标准商业产品批量交付</td><td><span class="tag red">尚不可以</span></td><td>缺少自动化测试、部署制品、监控告警、许可与计量机制、正式交付文档；多租户能力为零。</td></tr>
+  </tbody>
+</table>
+
+<h3>1.2 就绪度评分</h3>
+<p>评分按“商业化交付视角”而非“功能视角”给出。业务功能得分高，工程化得分低，这是典型的“原型成熟、产品未成形”状态。</p>
+
+<figure>
+  <div class="svg-box">
+  <svg viewBox="0 0 760 330" xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, Segoe UI, Arial">
+    <text x="0" y="16" font-size="13" font-weight="700" fill="#12304f">商业化就绪度分项评分（满分 100）</text>
+    <g font-size="10.5" fill="#33465a">
+      <text x="0" y="52">业务功能覆盖</text>
+      <rect x="150" y="40" width="460" height="16" fill="#e9eff6"/>
+      <rect x="150" y="40" width="377" height="16" fill="#2e7d32"/>
+      <text x="622" y="53" font-weight="700" fill="#2e7d32">82</text>
+
+      <text x="0" y="82">数据模型完备度</text>
+      <rect x="150" y="70" width="460" height="16" fill="#e9eff6"/>
+      <rect x="150" y="70" width="359" height="16" fill="#b26a00"/>
+      <text x="622" y="83" font-weight="700" fill="#b26a00">78</text>
+
+      <text x="0" y="112">质量与合规门禁</text>
+      <rect x="150" y="100" width="460" height="16" fill="#e9eff6"/>
+      <rect x="150" y="100" width="368" height="16" fill="#2e7d32"/>
+      <text x="622" y="113" font-weight="700" fill="#2e7d32">80</text>
+
+      <text x="0" y="142">安全与权限</text>
+      <rect x="150" y="130" width="460" height="16" fill="#e9eff6"/>
+      <rect x="150" y="130" width="207" height="16" fill="#b3261e"/>
+      <text x="622" y="143" font-weight="700" fill="#b3261e">45</text>
+
+      <text x="0" y="172">部署与运维</text>
+      <rect x="150" y="160" width="460" height="16" fill="#e9eff6"/>
+      <rect x="150" y="160" width="138" height="16" fill="#b3261e"/>
+      <text x="622" y="173" font-weight="700" fill="#b3261e">30</text>
+
+      <text x="0" y="202">测试与质量保障</text>
+      <rect x="150" y="190" width="460" height="16" fill="#e9eff6"/>
+      <rect x="150" y="190" width="69" height="16" fill="#b3261e"/>
+      <text x="622" y="203" font-weight="700" fill="#b3261e">15</text>
+
+      <text x="0" y="232">性能与可扩展性</text>
+      <rect x="150" y="220" width="460" height="16" fill="#e9eff6"/>
+      <rect x="150" y="220" width="184" height="16" fill="#b26a00"/>
+      <text x="622" y="233" font-weight="700" fill="#b26a00">40</text>
+
+      <text x="0" y="262">商业化产品化</text>
+      <rect x="150" y="250" width="460" height="16" fill="#e9eff6"/>
+      <rect x="150" y="250" width="101" height="16" fill="#b3261e"/>
+      <text x="622" y="263" font-weight="700" fill="#b3261e">22</text>
+    </g>
+    <g font-size="9" fill="#5b6b7c">
+      <line x1="150" y1="278" x2="610" y2="278" stroke="#c9d3de"/>
+      <text x="150" y="292">0</text><text x="300" y="292">25</text><text x="440" y="292">50</text><text x="578" y="292">75</text><text x="610" y="292">100</text>
+      <rect x="150" y="303" width="10" height="10" fill="#2e7d32"/><text x="165" y="312">已达可交付</text>
+      <rect x="262" y="303" width="10" height="10" fill="#b26a00"/><text x="277" y="312">需补强</text>
+      <rect x="340" y="303" width="10" height="10" fill="#b3261e"/><text x="355" y="312">阻断项</text>
+      <text x="430" y="312" fill="#5b6b7c">加权综合得分 56 / 100</text>
+    </g>
+  </svg>
+  </div>
+  <figcaption>图 1-1　商业化就绪度分项评分（权重：功能 20%、数据 15%、质量 15%、安全 15%、部署 15%、测试 10%、性能 5%、产品化 5%）</figcaption>
+</figure>
+
+<table>
+  <thead><tr><th>维度</th><th class="c" style="width:8%">权重</th><th class="c" style="width:10%">得分</th><th class="c" style="width:12%">状态</th><th>关键判断</th></tr></thead>
+  <tbody>
+    <tr><td>业务功能覆盖</td><td class="c">20%</td><td class="c">82</td><td class="c"><span class="tag green">可交付</span></td><td>报价→订单→工程→采购→库存→外协→生产→质量→追溯→发货→财务 全链路闭环</td></tr>
+    <tr><td>数据模型完备度</td><td class="c">15%</td><td class="c">78</td><td class="c"><span class="tag amber">需补强</span></td><td>40+ 模型覆盖主数据与单据；缺组织/多工厂维度与数据归档策略</td></tr>
+    <tr><td>质量与合规门禁</td><td class="c">15%</td><td class="c">80</td><td class="c"><span class="tag green">可交付</span></td><td>FAI、IQC、SPC、CoC、SCAR、序列化追溯均由后端强制校验</td></tr>
+    <tr><td>安全与权限</td><td class="c">15%</td><td class="c">45</td><td class="c"><span class="tag red">阻断</span></td><td>CORS 全开放、JWT 24h 硬编码、默认口令、无失败锁定与限流</td></tr>
+    <tr><td>部署与运维</td><td class="c">15%</td><td class="c">30</td><td class="c"><span class="tag red">阻断</span></td><td>无 Dockerfile/Nginx/进程守护/健康检查/监控/备份</td></tr>
+    <tr><td>测试与质量保障</td><td class="c">10%</td><td class="c">15</td><td class="c"><span class="tag red">阻断</span></td><td>项目内 0 个自动化测试，核心门禁逻辑无回归保护</td></tr>
+    <tr><td>性能与可扩展性</td><td class="c">5%</td><td class="c">40</td><td class="c"><span class="tag amber">需补强</span></td><td>单进程、无连接池与索引调优、无缓存层；100 人规模可承受</td></tr>
+    <tr><td>商业化产品化</td><td class="c">5%</td><td class="c">22</td><td class="c"><span class="tag red">阻断</span></td><td>无 License/计量/多租户/正式交付文档/版本发布机制</td></tr>
+    <tr><td colspan="2"><b>加权综合</b></td><td class="c"><b>56</b></td><td class="c"><span class="tag amber">试点级</span></td><td><b>结论：单客户私有化试点可行，批量商业化交付不可行</b></td></tr>
+  </tbody>
+</table>
+
+<h3>1.3 场景判定</h3>
+<table>
+  <thead><tr><th style="width:30%">目标场景</th><th style="width:14%">当前可行性</th><th>前置条件</th></tr></thead>
+  <tbody>
+    <tr><td>单工厂内部试运行（与 Excel 并行）</td><td><span class="tag amber">有条件</span></td><td>完成 P0-1（PostgreSQL）、P0-2（口令密钥）、P0-3（登录防护）、P0-6（备份）四项，约 1–2 周</td></tr>
+    <tr><td>单客户私有化生产上线</td><td><span class="tag amber">完成 P0 后可行</span></td><td>8 项 P0 全部关闭 + UAT 通过 + 数据迁移核对，约 4–6 周（单人）或 2–3 周（两人并行）</td></tr>
+    <tr><td>标准商业产品（可复制交付）</td><td><span class="tag red">不可行</span></td><td>P0 + P1 + 产品化（安装包、许可、文档、培训体系、支持流程），约 3–4 个月</td></tr>
+    <tr><td>SaaS 多租户</td><td><span class="tag red">不可行</span></td><td>需组织/租户隔离改造、计量计费、运维平台，约 6–9 个月，不建议作为首年方向</td></tr>
+  </tbody>
+</table>
+
+<div class="callout warn">
+  <b>决策建议：</b>不要以“已有 21 个模块”作为可售依据。当前最值得投入的不是继续加功能，而是把数据库、安全、部署、测试四项工程化补齐——这四项决定了首批客户能否顺利验收与续费。
+</div>
+
+<!-- ============ 2 现状核查 ============ -->
+<h2 class="chapter"><span class="cn">CHAPTER 02</span>现状核查</h2>
+
+<p class="lead">本章只陈述可复核的事实，不做评价。所有结论均可在工作区文件中定位；核查时间为 2026-11-29。</p>
+
+<h3>2.1 已具备的业务能力</h3>
+<p>后端为 NestJS 模块化单体，<code>app.module.ts</code> 注册 21 个业务模块，Prisma 数据模型 40 余个，覆盖航空机加工企业的核心价值链：</p>
+<table>
+  <thead><tr><th style="width:20%">业务域</th><th>已实现能力</th><th style="width:24%">关键约束/门禁</th></tr></thead>
+  <tbody>
+    <tr><td>销售与报价</td><td>RFQ、询价、报价版本、销售订单、订单变更</td><td>报价审批后转订单，价格与交期受控</td></tr>
+    <tr><td>工程与主数据</td><td>产品/版本、BOM、工艺路线、工序、ECN、工作中心、设备、材料、客户、供应商</td><td>ECN 变更留痕；产品版本关联</td></tr>
+    <tr><td>采购与库存</td><td>采购申请/订单/收货、来料批次、库位、出入库、材料证明</td><td>批次与材质证书绑定</td></tr>
+    <tr><td>外协</td><td>外协订单、工序外协、回厂验收、必需文件齐套校验</td><td>文件不齐禁止回厂</td></tr>
+    <tr><td>生产</td><td>生产订单、工单、派工、报工、领料/批次消耗、完工入库、序列号生成</td><td>订单全工单完工才生成 SN</td></tr>
+    <tr><td>质量</td><td>IQC、FAI、首件、巡检、NCR、MRB、CoC、SPC（Cp/Cpk、X̄-R）、供应商绩效、SCAR</td><td>关键特性必检；特殊过程批准到期阻断；MRB 未闭环阻断；发货放行依赖 CoC</td></tr>
+    <tr><td>追溯</td><td>单件 SN 全链追溯（材料批次→工单→检验→发货）</td><td>SN 全局唯一，发货绑定/解绑留痕</td></tr>
+    <tr><td>发货与财务</td><td>发货单、装箱、CoC 随货、应收发票、应付</td><td>未放行不可发货</td></tr>
+    <tr><td>平台能力</td><td>JWT + RBAC、审计日志、编号服务、仪表盘、MRP、量具管理、员工</td><td>审计日志 176 处调用，覆盖 26 个服务文件</td></tr>
+  </tbody>
+</table>
+
+<h3>2.2 工程化事实核查</h3>
+<table>
+  <thead><tr><th style="width:15%">核查项</th><th style="width:34%">实际状况</th><th style="width:29%">证据位置</th><th>生产影响</th></tr></thead>
+  <tbody>
+    <tr><td>数据库引擎</td><td>Prisma datasource 为 <code>sqlite</code>，指向 <code>file:./dev.db</code>；而 <code>backend/.env</code> 却配置 PostgreSQL 连接串</td><td><code>backend/prisma/schema.prisma</code> 第 6–7 行；<code>backend/.env</code> 第 1 行</td><td><span class="tag red">阻断</span> 生产无法按现有配置启动或迁移</td></tr>
+    <tr><td>数据库迁移</td><td>本地存在 3 个迁移，均为 SQLite 方言；且 <code>prisma/migrations/</code> 被 <code>.gitignore</code> 排除，代码库中不存在</td><td><code>backend/prisma/migrations/</code>；<code>.gitignore</code> 第 12 行</td><td><span class="tag red">阻断</span> 客户环境无法重建表结构</td></tr>
+    <tr><td>依赖锁定</td><td>存在 <code>pnpm-lock.yaml</code>，但被 <code>.gitignore</code> 排除（第 3 行）</td><td><code>.gitignore</code>；<code>backend/pnpm-lock.yaml</code></td><td><span class="tag amber">高风险</span> 不同环境依赖版本漂移</td></tr>
+    <tr><td>凭据管理</td><td><code>.env</code> 含明文弱口令（数据库、MinIO 均为 <code>password</code>）；JWT 密钥为可猜测字符串</td><td><code>backend/.env</code> 第 1–8 行</td><td><span class="tag red">阻断</span> 凭据泄露即全系统失守</td></tr>
+    <tr><td>鉴权</td><td>单一 JWT；有效期在代码中硬编码 24h，<code>.env</code> 的 <code>JWT_EXPIRES_IN</code> 未生效；无刷新令牌</td><td><code>backend/src/auth/auth.module.ts</code> 第 13–16 行</td><td><span class="tag amber">高风险</span> 会话策略不可配置</td></tr>
+    <tr><td>默认账号</td><td>seed 创建 <code>admin / admin123</code>，且角色拥有全部权限</td><td><code>backend/prisma/seed.ts</code> 第 90–98、392 行</td><td><span class="tag red">阻断</span> 首登不改密即等于后门</td></tr>
+    <tr><td>跨域策略</td><td><code>app.enableCors()</code> 无参数，允许任意来源</td><td><code>backend/src/main.ts</code> 第 12 行</td><td><span class="tag red">阻断</span> 任意站点可携带用户凭证调用</td></tr>
+    <tr><td>安全中间件</td><td>无 helmet、无限流、无 CSRF、无统一异常响应、无请求 ID</td><td><code>backend/src/main.ts</code> 全文</td><td><span class="tag red">阻断</span> 缺少基础防护与可诊断性</td></tr>
+    <tr><td>文件存储</td><td>依赖含 <code>minio</code>/<code>ioredis</code>，compose 也定义了服务，但源码无任何引用；附件仅写入元数据，<code>filePath</code> 固定为 <code>/uploads/</code></td><td><code>backend/package.json</code>；<code>backend/src/outsourcing/outsourcing.service.ts</code> 第 584–600 行</td><td><span class="tag red">阻断</span> 客户上传的质量文件会丢失</td></tr>
+    <tr><td>自动化测试</td><td>项目内 0 个 <code>*.spec.ts</code> / e2e 测试（仅 node_modules 中的第三方模板）</td><td>全仓检索结果</td><td><span class="tag red">阻断</span> 升级与修复无回归保障</td></tr>
+    <tr><td>部署制品</td><td>无 Dockerfile、无 Nginx 配置、无 PM2/systemd、无 <code>.env.example</code>、无健康检查端点</td><td>全仓文件检索</td><td><span class="tag red">阻断</span> 交付依赖实施人员手工搭建</td></tr>
+    <tr><td>版本管理</td><td>仅 1 个初始提交；当前 108 个文件存在未提交变更（64 修改 + 44 新增）</td><td><code>git log</code> / <code>git status</code></td><td><span class="tag red">阻断</span> 无法定位客户现场版本，无法回滚</td></tr>
+    <tr><td>构建产物</td><td>后端 <code>dist/main.js</code> 与前端 <code>dist/index.html</code> 存在（2026-11-26）；本次评估环境未安装 Node，未能现场复验构建</td><td><code>backend/dist</code>、<code>frontend/dist</code></td><td><span class="tag amber">需复验</span> 交付前必须在干净环境重建</td></tr>
+    <tr><td>审计日志</td><td><code>auditService.log</code> 共 176 处调用，分布在 26 个服务文件</td><td>全仓统计</td><td><span class="tag green">已具备</span> 缺查询界面与保留策略</td></tr>
+    <tr><td>基础设施编排</td><td><code>docker-compose.yml</code> 仅包含 PostgreSQL 16 / MinIO / Redis，未包含应用与前端；口令为默认值</td><td><code>docker-compose.yml</code></td><td><span class="tag amber">需补强</span> 可作为依赖底座，不能直接上线</td></tr>
+  </tbody>
+</table>
+
+<div class="callout info">
+  <b>关于“能跑起来”的说明：</b>开发模式使用 SQLite 单文件库，配合 <code>pnpm dev</code> 可以在单机演示全部功能。这解释了为什么演示顺畅、但生产不可用——两者对数据库、并发、备份、安全的要求完全不同。演示成功不能推导出生产就绪。
+</div>
+
+<!-- ============ 3 差距 ============ -->
+<h2 class="chapter"><span class="cn">CHAPTER 03</span>生产差距与优先级</h2>
+
+<p class="lead">按“是否会直接导致客户无法上线或数据受损”划分优先级。P0 必须在首个客户现场部署前关闭；P1 影响交付效率与客户满意度；P2 影响产品竞争力与规模化。</p>
+
+<h3>3.1 P0 阻断项（上线前必须完成）</h3>
+<table>
+  <thead><tr><th style="width:6%">编号</th><th style="width:22%">事项</th><th>具体工作</th><th class="c" style="width:11%">工作量<br>（人日）</th></tr></thead>
+  <tbody>
+    <tr><td class="c">P0-1</td><td>PostgreSQL 化与基线迁移</td><td>datasource 改为 <code>postgresql</code> 并读取 <code>env("DATABASE_URL")</code>；归档 SQLite 迁移；用 <code>prisma migrate diff</code> 生成 <code>0_init</code> 基线；将迁移与 lockfile 纳入版本库；验证空库可一键重建</td><td class="c">2–3</td></tr>
+    <tr><td class="c">P0-2</td><td>密钥、口令与默认账号治理</td><td>移除 JWT 硬编码默认值，缺失即启动失败；有效期改为读取 <code>JWT_EXPIRES_IN</code>；首次登录强制改密；seed 口令随机化；提供 <code>.env.example</code></td><td class="c">1</td></tr>
+    <tr><td class="c">P0-3</td><td>基础安全防护</td><td>接入 helmet；CORS 白名单（同源部署可直接关闭）；接口限流；登录失败锁定与口令复杂度；统一异常响应；后端仅监听 127.0.0.1</td><td class="c">3</td></tr>
+    <tr><td class="c">P0-4</td><td>附件真实落盘</td><td>启用 MinIO（或本地卷）存储；上传/下载/预览/删除接口；私有桶 + 预签名 URL；数据库仅存对象键；历史 <code>/uploads/</code> 假路径清理</td><td class="c">4–5</td></tr>
+    <tr><td class="c">P0-5</td><td>部署制品</td><td>后端与前端 Dockerfile（或多阶段构建脚本）；Nginx 站点模板；systemd 单元；健康检查端点 <code>/health</code>；版本号注入</td><td class="c">2</td></tr>
+    <tr><td class="c">P0-6</td><td>备份与恢复</td><td>每日 <code>pg_dump</code> + 附件快照；保留 30 天；每月恢复演练；交付前完成一次全量恢复验证</td><td class="c">2</td></tr>
+    <tr><td class="c">P0-7</td><td>核心回归测试</td><td>认证与权限、质量门禁（特殊过程到期、关键特性、MRB、CoC 放行）、发货绑定、SN 追溯，共 30–40 个用例；接入 CI</td><td class="c">6</td></tr>
+    <tr><td class="c">P0-8</td><td>可观测性</td><td>结构化日志 + 请求 ID；进程与接口指标；磁盘/数据库连接/错误率告警；日志轮转</td><td class="c">3</td></tr>
+    <tr><td colspan="3"><b>P0 合计</b>（两人并行约 2–3 周，单人约 4–6 周）</td><td class="c"><b>18–27</b></td></tr>
+  </tbody>
+</table>
+
+<h3>3.2 P1 交付质量项（首批客户期间完成）</h3>
+<table>
+  <thead><tr><th style="width:26%">事项</th><th>内容</th><th class="c" style="width:11%">工作量</th></tr></thead>
+  <tbody>
+    <tr><td>审计日志查询与保留</td><td>审计查询界面、按操作人/对象/时间筛选、导出；保留期与归档策略</td><td class="c">3–4</td></tr>
+    <tr><td>报表与打印模板</td><td>CoC、FAI、检验报告、发货单、对账单的 PDF 模板与批量打印</td><td class="c">5–7</td></tr>
+    <tr><td>批量导入导出</td><td>客户/供应商/物料/BOM/期初库存 Excel 模板与校验</td><td class="c">4–6</td></tr>
+    <tr><td>性能与索引</td><td>慢查询治理、复合索引、分页统一、连接池参数化</td><td class="c">3–5</td></tr>
+    <tr><td>会话与账号策略</td><td>刷新令牌、强制下线、密码过期、角色模板</td><td class="c">3</td></tr>
+    <tr><td>数据归档</td><td>审计日志与历史单据冷热分离，避免单表膨胀</td><td class="c">3</td></tr>
+    <tr><td>前端错误监控</td><td>全局错误上报、白屏兜底、版本更新提示</td><td class="c">2</td></tr>
+    <tr><td>交付文档体系</td><td>安装手册、管理员手册、用户手册、验收用例、培训课件</td><td class="c">5–8</td></tr>
+  </tbody>
+</table>
+
+<h3>3.3 P2 产品化与规模化项（6 个月后）</h3>
+<div class="grid2">
+  <div class="card"><div class="h">平台能力</div><ul><li>多组织 / 多工厂（同一实例内数据隔离）</li><li>多租户 SaaS 改造（租户上下文、行级隔离）</li><li>License 授权、模块开关、用量计量</li><li>开放 API、Webhook、单点登录（OIDC/LDAP）</li></ul></div>
+  <div class="card"><div class="h">制造深化</div><ul><li>设备联网（OPC UA / MTConnect）与 OEE</li><li>刀具寿命与量具校准闭环</li><li>高级排产（APS）</li><li>移动端扫码报工与检验</li></ul></div>
+  <div class="card"><div class="h">数据智能</div><ul><li>SPC 趋势预警与自动判异</li><li>质量成本与供应商风险画像</li><li>交期预测与产能模拟</li><li>经营分析看板与自助报表</li></ul></div>
+  <div class="card"><div class="h">合规与生态</div><ul><li>电子签名与 21 CFR Part 11 式审计</li><li>AS9100 / NADCAP / 军标证据包</li><li>与 ERP / PLM / MES 集成适配器</li><li>渠道与实施伙伴赋能体系</li></ul></div>
+</div>
+
+<!-- ============ 4 部署架构 ============ -->
+<h2 class="chapter"><span class="cn">CHAPTER 04</span>部署架构与容量</h2>
+
+<h3>4.1 四种部署形态</h3>
+<table>
+  <thead><tr><th style="width:20%">形态</th><th style="width:18%">适用规模</th><th class="c" style="width:11%">可用性</th><th class="c" style="width:11%">交付周期</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td>单机 Docker Compose</td><td>≤ 50 人试点</td><td class="c">99.0%</td><td class="c">1–2 天</td><td>一台 8C16G 服务器承载应用、数据库、MinIO；最简单，适合 PoC 与首厂</td></tr>
+    <tr><td>Linux 单机（systemd + Nginx）</td><td>50–150 人</td><td class="c">99.5%</td><td class="c">2–3 天</td><td>推荐默认方案；数据库同机或独立，运维直观，性能优于容器叠加</td></tr>
+    <tr><td>双机高可用</td><td>150–500 人 / 关键业务</td><td class="c">99.9%</td><td class="c">5–8 天</td><td>2 台应用 + PostgreSQL 主备流复制 + VIP/负载均衡 + 共享备份存储</td></tr>
+    <tr><td>私有云 / Kubernetes</td><td>集团多工厂</td><td class="c">99.95%</td><td class="c">2–3 周</td><td>需要多组织改造、集中日志与监控、GitOps 发布流程</td></tr>
+  </tbody>
+</table>
+
+<figure>
+  <div class="svg-box">
+  <svg viewBox="0 0 760 300" xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, Segoe UI, Arial">
+    <text x="0" y="15" font-size="12.5" font-weight="700" fill="#12304f">单机部署（左）与双机高可用（右）拓扑</text>
+    <!-- 单机 -->
+    <rect x="0" y="32" width="360" height="238" fill="#fbfcfe" stroke="#d7dee7"/>
+    <text x="14" y="52" font-size="10.5" font-weight="700" fill="#1f5c99">方案 A：单机</text>
+    <rect x="95" y="64" width="170" height="26" fill="#e8f0f9" stroke="#9fb9d4"/>
+    <text x="180" y="81" font-size="9" text-anchor="middle" fill="#12304f">用户浏览器（HTTPS）</text>
+    <line x1="180" y1="90" x2="180" y2="106" stroke="#7f95ab" marker-end="url(#ar)"/>
+    <rect x="95" y="106" width="170" height="34" fill="#1f5c99"/>
+    <text x="180" y="121" font-size="8.8" text-anchor="middle" fill="#fff">Nginx 443 · TLS</text>
+    <text x="180" y="133" font-size="7.6" text-anchor="middle" fill="#cfe2f5">静态站点 + /api 反向代理</text>
+    <line x1="180" y1="140" x2="180" y2="156" stroke="#7f95ab" marker-end="url(#ar)"/>
+    <rect x="95" y="156" width="170" height="30" fill="#12304f"/>
+    <text x="180" y="175" font-size="8.8" text-anchor="middle" fill="#fff">Node API · 127.0.0.1:3000</text>
+    <line x1="180" y1="186" x2="180" y2="202" stroke="#7f95ab" marker-end="url(#ar)"/>
+    <rect x="20" y="202" width="100" height="34" fill="#eef4ea" stroke="#a9c49b"/>
+    <text x="70" y="216" font-size="8.2" text-anchor="middle" fill="#2e5d1f">PostgreSQL 16</text>
+    <text x="70" y="228" font-size="7.4" text-anchor="middle" fill="#5b7a4d">5432 · 仅内网</text>
+    <rect x="130" y="202" width="100" height="34" fill="#eef4ea" stroke="#a9c49b"/>
+    <text x="180" y="216" font-size="8.2" text-anchor="middle" fill="#2e5d1f">MinIO</text>
+    <text x="180" y="228" font-size="7.4" text-anchor="middle" fill="#5b7a4d">9000 · 私有桶</text>
+    <rect x="240" y="202" width="100" height="34" fill="#f6f1e7" stroke="#d3c3a2"/>
+    <text x="290" y="216" font-size="8.2" text-anchor="middle" fill="#8a6a24">本地备份盘</text>
+    <text x="290" y="228" font-size="7.4" text-anchor="middle" fill="#a08a5d">每日 dump</text>
+    <text x="180" y="258" font-size="7.8" text-anchor="middle" fill="#5b6b7c">8C16G · 500GB SSD · Ubuntu 22.04 LTS</text>
+
+    <!-- 高可用 -->
+    <rect x="400" y="32" width="360" height="238" fill="#fbfcfe" stroke="#d7dee7"/>
+    <text x="414" y="52" font-size="10.5" font-weight="700" fill="#1f5c99">方案 B：双机高可用</text>
+    <rect x="500" y="60" width="160" height="24" fill="#e8f0f9" stroke="#9fb9d4"/>
+    <text x="580" y="76" font-size="8.6" text-anchor="middle" fill="#12304f">DNS / VIP 10.0.0.10</text>
+    <line x1="540" y1="84" x2="500" y2="100" stroke="#7f95ab" marker-end="url(#ar)"/>
+    <line x1="620" y1="84" x2="660" y2="100" stroke="#7f95ab" marker-end="url(#ar)"/>
+    <rect x="430" y="100" width="130" height="30" fill="#1f5c99"/>
+    <text x="495" y="119" font-size="8.2" text-anchor="middle" fill="#fff">Nginx / Keepalived</text>
+    <rect x="600" y="100" width="130" height="30" fill="#1f5c99"/>
+    <text x="665" y="119" font-size="8.2" text-anchor="middle" fill="#fff">Nginx / Keepalived</text>
+    <line x1="495" y1="130" x2="495" y2="146" stroke="#7f95ab" marker-end="url(#ar)"/>
+    <line x1="665" y1="130" x2="665" y2="146" stroke="#7f95ab" marker-end="url(#ar)"/>
+    <rect x="430" y="146" width="130" height="30" fill="#12304f"/>
+    <text x="495" y="165" font-size="8.2" text-anchor="middle" fill="#fff">API 节点 1</text>
+    <rect x="600" y="146" width="130" height="30" fill="#12304f"/>
+    <text x="665" y="165" font-size="8.2" text-anchor="middle" fill="#fff">API 节点 2</text>
+    <line x1="560" y1="176" x2="560" y2="192" stroke="#7f95ab"/>
+    <rect x="430" y="192" width="130" height="34" fill="#eef4ea" stroke="#a9c49b"/>
+    <text x="495" y="206" font-size="8.2" text-anchor="middle" fill="#2e5d1f">PG 主库</text>
+    <text x="495" y="218" font-size="7.4" text-anchor="middle" fill="#5b7a4d">写入</text>
+    <rect x="600" y="192" width="130" height="34" fill="#f4f7f1" stroke="#a9c49b"/>
+    <text x="665" y="206" font-size="8.2" text-anchor="middle" fill="#2e5d1f">PG 备库</text>
+    <text x="665" y="218" font-size="7.4" text-anchor="middle" fill="#5b7a4d">流复制 · 只读</text>
+    <line x1="560" y1="209" x2="600" y2="209" stroke="#7f95ab" stroke-dasharray="3 2"/>
+    <rect x="520" y="238" width="170" height="22" fill="#f6f1e7" stroke="#d3c3a2"/>
+    <text x="605" y="252" font-size="7.6" text-anchor="middle" fill="#8a6a24">备份服务器 / 对象存储（异地）</text>
+    <defs><marker id="ar" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 z" fill="#7f95ab"/></marker></defs>
+  </svg>
+  </div>
+  <figcaption>图 4-1　部署拓扑。左侧为推荐的首厂方案；右侧适用于 150 人以上或多班次连续生产场景。</figcaption>
+</figure>
+
+<h3>4.2 资源规划（100 人使用规模）</h3>
+<p>系统为单体应用，100 个账号的实际并发通常在 10–25 之间（车间终端与办公人员错峰）。按 3 倍余量规划：</p>
+<table>
+  <thead><tr><th>规模</th><th class="c">账号数</th><th class="c">峰值并发</th><th>应用服务器</th><th>数据库</th><th>存储</th></tr></thead>
+  <tbody>
+    <tr><td>小型</td><td class="c">≤ 50</td><td class="c">≤ 10</td><td>4C 8G</td><td>同机</td><td>200GB SSD</td></tr>
+    <tr><td>标准</td><td class="c">100</td><td class="c">20–30</td><td>8C 16G（应用 2 实例各 4G）</td><td>4C 8G 独立（可选）</td><td>500GB SSD</td></tr>
+    <tr><td>较大</td><td class="c">300</td><td class="c">60–80</td><td>2 × (4C 8G)</td><td>8C 16G 主备</td><td>1TB SSD + 备份</td></tr>
+  </tbody>
+</table>
+
+<div class="callout info">
+  <b>关键参数：</b>PostgreSQL <code>max_connections</code> 建议 200；Prisma 连接池通过连接串 <code>connection_limit=20</code> 控制；Node 单进程建议堆内存上限 2GB（<code>--max-old-space-size=2048</code>）。100 人规模下单实例足够，双实例主要用于故障切换而非性能。
+</div>
+
+<h3>4.3 端口与网络规划</h3>
+<table>
+  <thead><tr><th style="width:14%">端口</th><th style="width:18%">服务</th><th style="width:20%">监听地址</th><th>暴露策略</th></tr></thead>
+  <tbody>
+    <tr><td>443 / 80</td><td>Nginx（HTTPS/跳转）</td><td>0.0.0.0</td><td>对客户端网段开放；80 仅用于证书续期与跳转</td></tr>
+    <tr><td>3000</td><td>Node API</td><td>127.0.0.1</td><td>仅本机，禁止对外；由 Nginx 反向代理</td></tr>
+    <tr><td>5432</td><td>PostgreSQL</td><td>127.0.0.1 或内网 IP</td><td>仅应用服务器与运维跳板机</td></tr>
+    <tr><td>9000 / 9001</td><td>MinIO API / 控制台</td><td>127.0.0.1</td><td>控制台仅运维网段；API 由后端访问</td></tr>
+    <tr><td>6379</td><td>Redis（可选）</td><td>127.0.0.1</td><td>当前代码未使用，可暂不部署</td></tr>
+    <tr><td>22</td><td>SSH</td><td>0.0.0.0</td><td>限制来源 IP，禁用口令登录</td></tr>
+  </tbody>
+</table>
+
+<!-- ============ 5 Linux 单机 ============ -->
+<h2 class="chapter"><span class="cn">CHAPTER 05</span>方案一：Linux 单机部署</h2>
+
+<p class="lead">适用：Ubuntu 22.04 / 24.04 LTS，单台服务器，客户内网或公网域名均可。以下命令按顺序执行，默认使用 <code>aero</code> 系统用户与 <code>/opt/aeromachining</code> 目录。执行前请把示例域名 <code>mes.example.com</code>、密码与 IP 替换为实际值。</p>
+
+<div class="callout warn">
+  <b>前置条件（P0-1 未完成时）：</b>当前代码的 Prisma datasource 是 SQLite。第 5.6 节包含把它改为 PostgreSQL 并重建基线迁移的步骤。这是代码级修改，应在上游仓库完成并纳入版本管理，而不是仅在客户现场临时改。
+</div>
+
+<div class="steps">
+
+<div class="step">
+  <div class="t">服务器初始化</div>
+<pre><code># 以具备 sudo 权限的账号登录
+sudo hostnamectl set-hostname aero-mes
+sudo timedatectl set-timezone Asia/Shanghai
+
+# 创建运行账号与目录
+sudo useradd -m -s /bin/bash aero
+sudo mkdir -p /opt/aeromachining /var/backups/aero /var/log/aero
+sudo chown -R aero:aero /opt/aeromachining /var/backups/aero /var/log/aero
+
+# 基础软件
+sudo apt update
+sudo apt install -y curl git build-essential python3 nginx ufw unzip ca-certificates
+
+# 防火墙：仅放行 SSH 与 Web
+sudo ufw allow OpenSSH
+sudo ufw allow 80/tcp
+sudo ufw allow 443/tcp
+sudo ufw --force enable
+sudo ufw status</code></pre>
+</div>
+
+<div class="step">
+  <div class="t">安装 PostgreSQL 16</div>
+<pre><code># 官方 PGDG 源（Ubuntu 自带版本较旧）
+sudo install -d /usr/share/postgresql-common/pgdg
+sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
+  https://www.postgresql.org/media/keys/ACCC4CF8.asc
+echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] \
+https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" \
+  | sudo tee /etc/apt/sources.list.d/pgdg.list
+sudo apt update
+sudo apt install -y postgresql-16 postgresql-client-16
+
+# 创建业务账号与数据库（密码请替换为 24 位以上随机串）
+sudo -u postgres psql -v ON_ERROR_STOP=1 <<'SQL'
+CREATE USER aero WITH PASSWORD 'Replace_With_Strong_Password_2026';
+CREATE DATABASE aeromachining OWNER aero ENCODING 'UTF8' TEMPLATE template0;
+SQL
+
+# 仅允许本机连接（如数据库独立部署，改为应用服务器内网 IP/32）
+sudo sed -i "s/^#listen_addresses.*/listen_addresses = 'localhost'/" \
+  /etc/postgresql/16/main/postgresql.conf
+sudo systemctl enable --now postgresql
+sudo -u postgres psql -c "\l" | grep aeromachining</code></pre>
+</div>
+
+<div class="step">
+  <div class="t">数据库参数调优（8GB 内存示例）</div>
+<pre><code>sudo tee -a /etc/postgresql/16/main/conf.d/aero.conf > /dev/null <<'CONF'
+max_connections = 200
+shared_buffers = 2GB
+effective_cache_size = 6GB
+work_mem = 16MB
+maintenance_work_mem = 512MB
+wal_level = replica
+archive_mode = on
+archive_command = 'test ! -f /var/lib/postgresql/16/wal_archive/%f && cp %p /var/lib/postgresql/16/wal_archive/%f'
+log_min_duration_statement = 1000
+CONF
+sudo mkdir -p /var/lib/postgresql/16/wal_archive
+sudo chown postgres:postgres /var/lib/postgresql/16/wal_archive
+sudo systemctl restart postgresql
+sudo systemctl status postgresql --no-pager</code></pre>
+<p class="small">说明：<code>conf.d</code> 目录若不存在需先创建并确认 <code>postgresql.conf</code> 中包含 <code>include_dir = 'conf.d'</code>。WAL 归档用于将 RPO 从 24 小时缩短到分钟级；若暂不需要可关闭 <code>archive_mode</code>。</p>
+</div>
+
+<div class="step">
+  <div class="t">安装 Node.js 20 LTS</div>
+<pre><code>curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
+sudo apt install -y nodejs
+node -v    # 预期 v20.x
+npm -v</code></pre>
+</div>
+
+<div class="step">
+  <div class="t">获取代码与安装依赖</div>
+<pre><code>sudo -iu aero
+cd /opt/aeromachining
+git clone YOUR_REPOSITORY_URL app
+cd app/backend
+
+# 仓库若使用 pnpm，请先安装：sudo npm i -g pnpm@9
+npm ci            # 或 pnpm install --frozen-lockfile
+npx prisma --version</code></pre>
+<p class="small">若客户现场无法访问外网，请先在构建机执行 <code>npm ci</code> 与构建，再将整个 <code>app</code> 目录（含 <code>node_modules</code>）打包离线交付。</p>
+</div>
+
+<div class="step">
+  <div class="t">切换 PostgreSQL 并建立基线迁移（关键步骤）</div>
+<pre><code>cd /opt/aeromachining/app/backend
+
+# 1) 归档 SQLite 迁移，避免 PostgreSQL 执行 SQLite 方言
+mkdir -p prisma/_legacy_sqlite_migrations
+mv prisma/migrations/2026* prisma/_legacy_sqlite_migrations/ 2>/dev/null || true
+
+# 2) 修改 datasource：provider = "postgresql"，url = env("DATABASE_URL")
+#    使用编辑器确认以下两行，不要依赖盲目 sed
+#    provider = "postgresql"
+#    url      = env("DATABASE_URL")
+
+# 3) 生成 0_init 基线迁移（Prisma 5.x）
+mkdir -p prisma/migrations/0_init
+npx prisma migrate diff \
+  --from-empty \
+  --to-schema-datamodel prisma/schema.prisma \
+  --script > prisma/migrations/0_init/migration.sql
+
+# 4) 写入 provider 锁文件
+printf 'provider = "postgresql"\n' > prisma/migrations/migration_lock.toml
+
+# 5) 标记基线已应用，再执行部署迁移
+npx prisma migrate resolve --applied 0_init
+npx prisma migrate deploy
+
+# 6) 生成客户端
+npx prisma generate</code></pre>
+<div class="callout warn" style="margin-top:0">
+  <b>验收标准：</b><code>psql -U aero -d aeromachining -c "\dt"</code> 能看到全部业务表；<code>npx prisma migrate status</code> 显示无待应用迁移。此步骤必须在客户现场之前于测试库完整演练一次。
+</div>
+</div>
+
+<div class="step">
+  <div class="t">生产环境变量</div>
+<pre><code>cd /opt/aeromachining/app/backend
+openssl rand -base64 48        # 生成 JWT_SECRET，复制到下方
+
+cat > .env <<'ENV'
+NODE_ENV=production
+PORT=3000
+DATABASE_URL="postgresql://aero:Replace_With_Strong_Password_2026@127.0.0.1:5432/aeromachining?schema=public&connection_limit=20&pool_timeout=20"
+JWT_SECRET="REPLACE_WITH_OPENSSL_RANDOM_48"
+JWT_EXPIRES_IN="8h"
+MINIO_ENDPOINT="127.0.0.1:9000"
+MINIO_ACCESS_KEY="aero_app"
+MINIO_SECRET_KEY="REPLACE_WITH_STRONG_SECRET"
+MINIO_BUCKET="aeromachining"
+ENV
+chmod 600 .env
+
+# 注意：当前代码把 JWT 有效期硬编码为 24h，JWT_EXPIRES_IN 尚未生效（P0-2）</code></pre>
+</div>
+
+<div class="step">
+  <div class="t">构建后端并初始化数据</div>
+<pre><code>cd /opt/aeromachining/app/backend
+npm run build
+test -f dist/main.js && echo "backend build OK"
+
+# 首次初始化：角色、权限、管理员
+npx prisma db seed
+
+# 安全提示：seed 默认口令为 admin123，登录后必须立即修改（P0-2）</code></pre>
+</div>
+
+<div class="step">
+  <div class="t">构建前端（同源 /api 方案）</div>
+<pre><code>cd /opt/aeromachining/app/frontend
+VITE_API_BASE_URL="https://mes.example.com/api" npm run build
+test -f dist/index.html && echo "frontend build OK"
+
+# 交给 Nginx 读取
+sudo mkdir -p /var/www/aeromachining
+sudo rsync -a --delete dist/ /var/www/aeromachining/
+sudo chown -R www-data:www-data /var/www/aeromachining</code></pre>
+<p class="small">前端通过 <code>VITE_API_BASE_URL</code> 指向 <code>/api</code> 前缀；Nginx 在转发时去掉该前缀即可，无需修改后端路由。</p>
+</div>
+
+<div class="step">
+  <div class="t">注册 systemd 服务</div>
+<pre><code>sudo tee /etc/systemd/system/aero-api.service > /dev/null <<'UNIT'
+[Unit]
+Description=AeroMachiningOS API
+After=network.target postgresql.service
+Wants=postgresql.service
+
+[Service]
+Type=simple
+User=aero
+Group=aero
+WorkingDirectory=/opt/aeromachining/app/backend
+EnvironmentFile=/opt/aeromachining/app/backend/.env
+ExecStart=/usr/bin/node --max-old-space-size=2048 dist/main.js
+Restart=always
+RestartSec=5
+LimitNOFILE=65535
+NoNewPrivileges=true
+PrivateTmp=true
+StandardOutput=append:/var/log/aero/api.log
+StandardError=append:/var/log/aero/api.err.log
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+sudo systemctl daemon-reload
+sudo systemctl enable --now aero-api
+sudo systemctl status aero-api --no-pager
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3000/auth/login</code></pre>
+</div>
+
+<div class="step">
+  <div class="t">配置 Nginx 反向代理与静态站点</div>
+<pre><code>sudo tee /etc/nginx/sites-available/aeromachining > /dev/null <<'NGX'
+server {
+    listen 80;
+    server_name mes.example.com;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl http2;
+    server_name mes.example.com;
+
+    ssl_certificate     /etc/letsencrypt/live/mes.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/mes.example.com/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    ssl_ciphers HIGH:!aNULL:!MD5;
+
+    add_header X-Content-Type-Options nosniff always;
+    add_header X-Frame-Options SAMEORIGIN always;
+    add_header Referrer-Policy strict-origin-when-cross-origin always;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+
+    client_max_body_size 50m;
+    root  /var/www/aeromachining;
+    index index.html;
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    location /api/ {
+        proxy_pass http://127.0.0.1:3000/;
+        proxy_http_version 1.1;
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 120s;
+    }
+}
+NGX
+
+sudo ln -sf /etc/nginx/sites-available/aeromachining /etc/nginx/sites-enabled/aeromachining
+sudo rm -f /etc/nginx/sites-enabled/default
+sudo nginx -t && sudo systemctl reload nginx</code></pre>
+<p class="small">若使用客户自有证书，把 <code>ssl_certificate</code> 两行改为证书实际路径，并跳过下一步的 certbot。</p>
+</div>
+
+<div class="step">
+  <div class="t">申请并自动续期 TLS 证书</div>
+<pre><code>sudo apt install -y certbot python3-certbot-nginx
+# 先确保域名已解析到本机，且 80 端口可访问
+sudo certbot --nginx -d mes.example.com --agree-tos -m it@example.com --redirect
+sudo systemctl status certbot.timer --no-pager</code></pre>
+</div>
+
+<div class="step">
+  <div class="t">首次登录与安全收尾</div>
+<pre><code># 接口连通性验证
+curl -k -s https://mes.example.com/api/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"admin","password":"admin123"}'
+
+# 后续动作（在界面中完成）
+# 1. 使用 admin / admin123 登录后立即修改密码
+# 2. 创建部门与岗位用户，按最小权限分配角色
+# 3. 停用或删除不需要的演示数据
+# 4. 在系统设置中核对公司名称、编号规则、时区</code></pre>
+</div>
+
+</div>
+
+<div class="callout ok">
+  <b>完成标志：</b>浏览器访问 <code>https://mes.example.com</code> 出现登录页，登录后仪表盘数据正常，<code>systemctl status aero-api</code> 为 active，Nginx 无 502。此时系统已具备单机生产运行条件（仍需完成 P0-4 附件、P0-7 测试、P0-8 监控）。
+</div>
+
+<!-- ============ 6 Docker ============ -->
+<h2 class="chapter"><span class="cn">CHAPTER 06</span>方案二：Docker Compose 部署</h2>
+
+<p class="lead">适用：希望环境一致、快速复制、便于交付与回滚的场景。仓库现有 <code>docker-compose.yml</code> 仅含 PostgreSQL / MinIO / Redis，需要补齐应用与前端镜像。以下为可直接使用的制品。</p>
+
+<h3>6.1 后端 Dockerfile</h3>
+<pre><code># backend/Dockerfile
+FROM node:20-bookworm-slim AS build
+WORKDIR /app
+COPY package*.json pnpm-lock.yaml* ./
+RUN npm ci || npm install
+COPY . .
+RUN npx prisma generate && npm run build
+
+FROM node:20-bookworm-slim
+WORKDIR /app
+ENV NODE_ENV=production
+COPY package*.json pnpm-lock.yaml* ./
+RUN npm ci --omit=dev || npm install --omit=dev
+COPY --from=build /app/dist ./dist
+COPY --from=build /app/prisma ./prisma
+COPY --from=build /app/node_modules/.prisma ./node_modules/.prisma
+COPY --from=build /app/node_modules/@prisma ./node_modules/@prisma
+EXPOSE 3000
+CMD ["node", "dist/main.js"]</code></pre>
+
+<h3>6.2 前端 Dockerfile 与 Nginx 配置</h3>
+<pre><code># frontend/Dockerfile
+FROM node:20-bookworm-slim AS build
+WORKDIR /app
+COPY package*.json pnpm-lock.yaml* ./
+RUN npm ci || npm install
+COPY . .
+ARG VITE_API_BASE_URL=/api
+ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
+RUN npm run build
+
+FROM nginx:1.27-alpine
+COPY --from=build /app/dist /usr/share/nginx/html
+COPY nginx.conf /etc/nginx/conf.d/default.conf
+EXPOSE 80</code></pre>
+<pre><code># frontend/nginx.conf
+server {
+  listen 80;
+  server_name _;
+  root /usr/share/nginx/html;
+  index index.html;
+  client_max_body_size 50m;
+  location / { try_files $uri $uri/ /index.html; }
+  location /api/ {
+    proxy_pass http://api:3000/;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_read_timeout 120s;
+  }
+}</code></pre>
+
+<h3>6.3 完整编排文件</h3>
+<pre><code>version: "3.8"
+
+x-db-env: &db-env
+  POSTGRES_DB: aeromachining
+  POSTGRES_USER: aero
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set in .env}
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: always
+    environment: *db-env
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aero -d aeromachining"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  minio:
+    image: minio/minio:23.10.29
+    restart: always
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:?set in .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?set in .env}
+    volumes:
+      - miniodata:/data
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+
+  api:
+    build: ./backend
+    restart: always
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DATABASE_URL: postgresql://aero:${POSTGRES_PASSWORD}@db:5432/aeromachining?schema=public&amp;connection_limit=20
+      JWT_SECRET: ${JWT_SECRET:?set in .env}
+      JWT_EXPIRES_IN: 8h
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
+      MINIO_BUCKET: aeromachining
+    expose:
+      - "3000"
+
+  web:
+    build:
+      context: ./frontend
+      args:
+        VITE_API_BASE_URL: /api
+    restart: always
+    depends_on:
+      - api
+    ports:
+      - "80:80"
+
+volumes:
+  pgdata:
+  miniodata:</code></pre>
+
+<h3>6.4 首次启动与迁移</h3>
+<pre><code>cd /opt/aeromachining/app
+cp .env.example .env      # 填写 POSTGRES_PASSWORD / MINIO_* / JWT_SECRET
+docker compose up -d db minio
+docker compose run --rm api npx prisma migrate deploy
+docker compose run --rm api npx prisma db seed
+docker compose up -d --build
+docker compose ps
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1/api/auth/login</code></pre>
+
+<div class="callout warn">
+  <b>生产注意：</b>① 不要把 80/443 直接暴露在公网而不加 TLS，建议在前置 Nginx 或云负载均衡终止 HTTPS；② <code>docker compose</code> 的数据库口令必须通过 <code>.env</code> 注入且不入库；③ 升级前先 <code>pg_dump</code>，并在预发环境执行 <code>prisma migrate deploy</code> 验证。
+</div>
+
+<!-- ============ 7 HA + Windows ============ -->
+<h2 class="chapter"><span class="cn">CHAPTER 07</span>高可用与 Windows 部署</h2>
+
+<h3>7.1 双机高可用要点</h3>
+<table>
+  <thead><tr><th style="width:20%">层次</th><th>做法</th><th style="width:24%">切换时间</th></tr></thead>
+  <tbody>
+    <tr><td>接入层</td><td>两台 Nginx 前置，Keepalived 提供 VIP；或使用客户现有负载均衡/硬件 F5</td><td>≤ 5 秒</td></tr>
+    <tr><td>应用层</td><td>两台 API 节点无状态部署，会话使用 JWT，无需粘性会话</td><td>≤ 10 秒</td></tr>
+    <tr><td>数据库</td><td>PostgreSQL 16 主备流复制；故障时提升备库（手动或 Patroni 自动）</td><td>手动 5–15 分钟<br>自动 ≤ 60 秒</td></tr>
+    <tr><td>文件存储</td><td>MinIO 单节点 + 定时快照；或 4 节点纠删码；或挂载 NAS</td><td>依赖存储方案</td></tr>
+    <tr><td>备份</td><td>每日全量 + WAL 归档，异机/异地保存；每季度恢复演练</td><td>RPO ≤ 15 分钟</td></tr>
+  </tbody>
+</table>
+
+<h3>7.2 Windows Server 部署（客户 IT 习惯 Windows 时）</h3>
+<div class="steps">
+  <div class="step"><div class="t">安装运行时</div><p>安装 Node.js 20 LTS（MSI）、PostgreSQL 16（EDB 安装包）、Nginx for Windows 或 IIS + ARR。将代码解压到 <code>D:\aero\app</code>。</p></div>
+  <div class="step"><div class="t">初始化数据库</div><p>用 pgAdmin 创建库与账号，执行与第 5.6 节相同的 Prisma 迁移命令（PowerShell 中运行）。</p></div>
+  <div class="step"><div class="t">注册 Windows 服务</div><p>使用 NSSM：<code>nssm install AeroAPI "C:\Program Files\nodejs\node.exe" "dist\main.js"</code>，设置工作目录与 <code>.env</code>，配置自动重启与日志目录。</p></div>
+  <div class="step"><div class="t">反向代理与证书</div><p>Nginx 配置与 Linux 相同；证书可用 win-acme 申请 Let's Encrypt，或导入企业 CA 证书。</p></div>
+  <div class="step"><div class="t">防火墙与备份</div><p>仅开放 443；用任务计划程序每日执行 <code>pg_dump</code> 与文件目录压缩，复制到网络位置。</p></div>
+</div>
+
+<!-- ============ 8 备份升级 ============ -->
+<h2 class="chapter"><span class="cn">CHAPTER 08</span>备份、恢复、升级与回滚</h2>
+
+<h3>8.1 备份策略</h3>
+<table>
+  <thead><tr><th style="width:18%">对象</th><th style="width:20%">频率</th><th style="width:16%">保留</th><th>方式</th></tr></thead>
+  <tbody>
+    <tr><td>数据库</td><td>每日 02:00 全量<br>WAL 持续归档</td><td>30 天 / 12 个月月末</td><td><code>pg_dump -Fc</code>；WAL 归档至独立磁盘</td></tr>
+    <tr><td>附件对象</td><td>每日增量</td><td>30 天</td><td>MinIO 数据目录快照或 <code>mc mirror</code></td></tr>
+    <tr><td>配置与代码</td><td>每次发布</td><td>永久</td><td>Git tag + <code>.env</code> 加密备份（不含明文入库）</td></tr>
+    <tr><td>证书</td><td>续期后</td><td>—</td><td>记录签发与到期时间，纳入监控</td></tr>
+  </tbody>
+</table>
+
+<h3>8.2 备份脚本</h3>
+<pre><code>#!/usr/bin/env bash
+# /opt/aeromachining/scripts/backup.sh
+set -euo pipefail
+
+STAMP=$(date +%F_%H%M)
+BK=/var/backups/aero
+mkdir -p "$BK"
+
+export PGPASSWORD="$(grep -oP '(?<=aero:)[^@]+' /opt/aeromachining/app/backend/.env | head -1)"
+pg_dump -h 127.0.0.1 -U aero -Fc aeromachining > "$BK/db_$STAMP.dump"
+
+# 附件（如使用本地卷）
+tar czf "$BK/files_$STAMP.tgz" -C /opt/aeromachining/app/backend uploads 2>/dev/null || true
+
+# 清理 30 天前
+find "$BK" -type f -mtime +30 -delete
+echo "[$(date '+%F %T')] backup done: $BK/db_$STAMP.dump" >> /var/log/aero/backup.log</code></pre>
+<pre><code># 安装与定时
+sudo mkdir -p /opt/aeromachining/scripts
+sudo chmod +x /opt/aeromachining/scripts/backup.sh
+echo "0 2 * * * /opt/aeromachining/scripts/backup.sh" | sudo tee /etc/cron.d/aero-backup
+sudo chmod 644 /etc/cron.d/aero-backup</code></pre>
+
+<h3>8.3 恢复流程（演练必做）</h3>
+<pre><code># 1) 停止应用，避免写入
+sudo systemctl stop aero-api
+
+# 2) 恢复数据库（--clean 会删除现有对象，谨慎）
+pg_restore -h 127.0.0.1 -U aero -d aeromachining \
+  --clean --if-exists --no-owner /var/backups/aero/db_2026-11-29_0200.dump
+
+# 3) 恢复附件
+tar xzf /var/backups/aero/files_2026-11-29_0200.tgz -C /opt/aeromachining/app/backend
+
+# 4) 启动并验证
+sudo systemctl start aero-api
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3000/auth/login</code></pre>
+
+<table>
+  <thead><tr><th style="width:20%">指标</th><th style="width:22%">仅每日备份</th><th>每日备份 + WAL 归档</th></tr></thead>
+  <tbody>
+    <tr><td>RPO（可承受数据丢失）</td><td>≤ 24 小时</td><td>≤ 15 分钟</td></tr>
+    <tr><td>RTO（恢复时长）</td><td>1–2 小时</td><td>1–2 小时</td></tr>
+    <tr><td>适用场景</td><td>试点、非连续生产</td><td>商业合同 SLA 99.9% 及以上</td></tr>
+  </tbody>
+</table>
+
+<h3>8.4 升级与回滚</h3>
+<pre><code># ===== 升级 =====
+cd /opt/aeromachining/app
+sudo systemctl stop aero-api
+/opt/aeromachining/scripts/backup.sh          # 升级前强制备份
+
+git fetch --tags
+git checkout v1.2.0                            # 使用发布 tag，不使用分支头
+
+cd backend
+npm ci
+npx prisma generate
+npx prisma migrate deploy                      # 只前进，不回滚
+npm run build
+sudo systemctl start aero-api
+
+cd ../frontend
+VITE_API_BASE_URL="https://mes.example.com/api" npm run build
+sudo rsync -a --delete dist/ /var/www/aeromachining/
+
+sudo systemctl status aero-api --no-pager
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:3000/auth/login</code></pre>
+
+<pre><code># ===== 回滚 =====
+sudo systemctl stop aero-api
+cd /opt/aeromachining/app
+git checkout v1.1.0
+cd backend && npm ci && npx prisma generate && npm run build
+# 若新版本包含不可逆迁移，必须同时恢复升级前数据库
+pg_restore -h 127.0.0.1 -U aero -d aeromachining --clean --if-exists \
+  /var/backups/aero/db_UPGRADE_PRE.dump
+sudo systemctl start aero-api
+cd ../frontend && VITE_API_BASE_URL="https://mes.example.com/api" npm run build
+sudo rsync -a --delete dist/ /var/www/aeromachining/</code></pre>
+
+<div class="callout info">
+  <b>发布纪律：</b>① 每个客户现场必须能回答“当前运行的是哪个 tag”；② 迁移只前进，回滚依赖备份；③ 大版本升级先在预发库跑一遍并记录耗时；④ 前端与后端版本需匹配，避免接口不兼容。
+</div>
+
+<!-- ============ 9 安全运维 ============ -->
+<h2 class="chapter"><span class="cn">CHAPTER 09</span>安全加固与运维</h2>
+
+<h3>9.1 必须修改的代码项（P0）</h3>
+<table>
+  <thead><tr><th style="width:22%">文件</th><th>修改内容</th></tr></thead>
+  <tbody>
+    <tr><td><code>backend/src/main.ts</code></td><td>接入 <code>helmet()</code>；CORS 改为白名单（或同源部署时禁用）；全局异常过滤器；仅监听 <code>127.0.0.1</code>；增加 <code>/health</code> 端点；启动时校验必需环境变量</td></tr>
+    <tr><td><code>backend/src/auth/auth.module.ts</code></td><td>移除默认密钥 <code>aeromachining-secret</code>；<code>expiresIn</code> 改为 <code>process.env.JWT_EXPIRES_IN</code></td></tr>
+    <tr><td><code>backend/src/auth/auth.service.ts</code></td><td>登录失败计数与账号锁定（5 次 / 15 分钟）；口令复杂度校验；首次登录强制改密</td></tr>
+    <tr><td><code>backend/prisma/seed.ts</code></td><td>管理员初始口令改为环境变量注入或随机生成并在控制台一次性输出</td></tr>
+    <tr><td><code>backend/src/outsourcing/outsourcing.service.ts</code></td><td>附件改为真实存储：上传至 MinIO，数据库保存对象键；下载使用预签名 URL</td></tr>
+    <tr><td><code>.gitignore</code></td><td>移除对 <code>prisma/migrations/</code> 与 <code>pnpm-lock.yaml</code> 的忽略；新增 <code>*.db</code>、上传目录忽略</td></tr>
+  </tbody>
+</table>
+
+<h3>9.2 main.ts 加固示例</h3>
+<pre><code>import { NestFactory } from '@nestjs/core';
+import { ValidationPipe, Logger } from '@nestjs/common';
+import helmet from 'helmet';
+import { AppModule } from './app.module';
+
+async function bootstrap() {
+  for (const key of ['DATABASE_URL', 'JWT_SECRET']) {
+    if (!process.env[key]) throw new Error(`缺少必需环境变量: ${key}`);
+  }
+
+  const app = await NestFactory.create(AppModule);
+  app.use(helmet());
+  app.enableCors({
+    origin: (process.env.CORS_ORIGINS || '').split(',').filter(Boolean),
+    credentials: true,
+  });
+  app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
+
+  // 同源部署（Nginx 反代）时仅监听回环地址
+  await app.listen(Number(process.env.PORT || 3000), '127.0.0.1');
+  Logger.log('API listening on 127.0.0.1:' + (process.env.PORT || 3000));
+}
+bootstrap();</code></pre>
+
+<h3>9.3 登录防护示例（失败锁定）</h3>
+<pre><code>// 方案 A：数据库字段（适合单实例）
+// User 增加 failedLoginCount Int @default(0)
+//           lockedUntil     DateTime?
+const MAX_FAIL = 5;
+const LOCK_MIN = 15;
+
+if (user.lockedUntil &amp;&amp; user.lockedUntil > new Date()) {
+  throw new UnauthorizedException('账号已锁定，请稍后再试');
+}
+const ok = await bcrypt.compare(password, user.passwordHash);
+if (!ok) {
+  const count = user.failedLoginCount + 1;
+  await this.prisma.user.update({
+    where: { id: user.id },
+    data: {
+      failedLoginCount: count,
+      lockedUntil: count >= MAX_FAIL
+        ? new Date(Date.now() + LOCK_MIN * 60_000)
+        : null,
+    },
+  });
+  throw new UnauthorizedException('用户名或密码错误');
+}
+await this.prisma.user.update({
+  where: { id: user.id },
+  data: { failedLoginCount: 0, lockedUntil: null },
+});</code></pre>
+<p class="small">若后续部署多实例并使用 Redis，可改为 Redis 计数器，避免数据库写入放大。</p>
+
+<h3>9.4 运维监控清单</h3>
+<table>
+  <thead><tr><th style="width:22%">监控项</th><th style="width:22%">阈值/告警</th><th>手段</th></tr></thead>
+  <tbody>
+    <tr><td>API 存活</td><td>连续 3 次失败</td><td>systemd 自动重启 + 外部拨测 <code>/health</code></td></tr>
+    <tr><td>接口错误率</td><td>5xx &gt; 1%（5 分钟）</td><td>Nginx 日志统计或 APM</td></tr>
+    <tr><td>响应时间</td><td>P95 &gt; 2s</td><td>Nginx <code>$request_time</code> 统计</td></tr>
+    <tr><td>数据库连接</td><td>使用率 &gt; 80%</td><td><code>pg_stat_activity</code> 定时采集</td></tr>
+    <tr><td>磁盘</td><td>使用率 &gt; 80%</td><td>node_exporter 或云监控</td></tr>
+    <tr><td>备份结果</td><td>当日无成功记录</td><td>备份脚本退出码 + 日志关键字告警</td></tr>
+    <tr><td>证书到期</td><td>剩余 &lt; 21 天</td><td>certbot 续期日志 + 到期扫描</td></tr>
+  </tbody>
+</table>
+
+<h3>9.5 合规与数据保护</h3>
+<ul>
+  <li>航空客户通常要求 AS9100 体系下的记录可追溯；系统已具备审计日志与单件追溯，但需补充审计日志查询与导出能力。</li>
+  <li>涉及军工/涉密客户时，部署必须在内网或专网，且需评估保密资质与等保要求；本系统当前未做等保测评。</li>
+  <li>客户数据归属应在合同中明确为客户所有；厂商仅在授权范围内处理，并在退出时提供完整导出。</li>
+  <li>个人信息的收集应限于必要范围（姓名、工号、联系方式），并遵循最小化原则。</li>
+</ul>
+
+<!-- ============ 10 验收 ============ -->
+<h2 class="chapter"><span class="cn">CHAPTER 10</span>上线验收清单</h2>
+
+<p class="lead">建议作为合同附件。全部通过方可签署上线确认单；未通过项须书面记录责任人与期限。</p>
+
+<table class="checklist">
+  <thead><tr><th class="c">✓</th><th>验收项</th><th>通过标准</th><th style="width:16%">验证方式</th></tr></thead>
+  <tbody>
+    <tr><td>□</td><td>数据库为 PostgreSQL 且迁移可重建</td><td>空库执行 <code>migrate deploy</code> 成功，表数量与模型一致</td><td>现场执行</td></tr>
+    <tr><td>□</td><td>管理员默认口令已修改</td><td>admin123 无法登录，新口令符合复杂度</td><td>登录验证</td></tr>
+    <tr><td>□</td><td>HTTPS 证书有效</td><td>浏览器无告警，TLS 1.2+，自动续期生效</td><td>SSL 检测</td></tr>
+    <tr><td>□</td><td>后端仅内网监听</td><td>外网无法直连 3000 端口</td><td>端口扫描</td></tr>
+    <tr><td>□</td><td>登录失败锁定</td><td>连续 5 次错误后锁定 15 分钟</td><td>功能测试</td></tr>
+    <tr><td>□</td><td>权限隔离</td><td>普通角色无法访问用户管理与财务接口</td><td>越权测试</td></tr>
+    <tr><td>□</td><td>销售全链路</td><td>RFQ→报价→订单→工单→发货可完整走通</td><td>UAT 用例</td></tr>
+    <tr><td>□</td><td>质量门禁生效</td><td>特殊过程过期、关键特性未检、MRB 未闭环、无 CoC 时均被阻断</td><td>负向测试</td></tr>
+    <tr><td>□</td><td>SPC 计算正确</td><td>抽样数据与手工计算的 Cp/Cpk 偏差 ≤ 0.01</td><td>数据核对</td></tr>
+    <tr><td>□</td><td>单件追溯完整</td><td>输入 SN 可还原材料批次、工单、检验、发货</td><td>抽样 5 件</td></tr>
+    <tr><td>□</td><td>附件真实存储</td><td>上传后可下载，重启服务后仍可访问</td><td>功能测试</td></tr>
+    <tr><td>□</td><td>并发性能</td><td>30 并发下核心查询 P95 ≤ 2 秒</td><td>压测报告</td></tr>
+    <tr><td>□</td><td>备份任务</td><td>连续 3 天自动生成备份文件</td><td>日志检查</td></tr>
+    <tr><td>□</td><td>恢复演练</td><td>从备份恢复至新库并通过冒烟测试</td><td>现场演练</td></tr>
+    <tr><td>□</td><td>服务自愈</td><td>kill 进程后 10 秒内自动拉起</td><td>故障注入</td></tr>
+    <tr><td>□</td><td>日志可诊断</td><td>含时间、级别、请求 ID、操作人</td><td>日志抽查</td></tr>
+    <tr><td>□</td><td>审计可查</td><td>登录、审批、放行、删除操作均有记录</td><td>抽样核对</td></tr>
+    <tr><td>□</td><td>主数据完整</td><td>客户、供应商、物料、BOM、工艺路线导入无误</td><td>数据核对</td></tr>
+    <tr><td>□</td><td>期初库存准确</td><td>系统库存与盘点表差异为 0</td><td>对账</td></tr>
+    <tr><td>□</td><td>用户培训完成</td><td>关键用户考核通过率 ≥ 90%</td><td>培训记录</td></tr>
+    <tr><td>□</td><td>运维交接</td><td>客户 IT 能独立执行启停、备份、查日志</td><td>实操</td></tr>
+    <tr><td>□</td><td>版本可识别</td><td>系统内可查看版本号与发布日期</td><td>界面检查</td></tr>
+    <tr><td>□</td><td>回滚方案确认</td><td>书面回滚步骤与责任人明确</td><td>文档评审</td></tr>
+    <tr><td>□</td><td>支持渠道明确</td><td>客户知晓报障入口、响应时限与升级路径</td><td>合同附件</td></tr>
+  </tbody>
+</table>
+
+<!-- ============ 11 商业模式 ============ -->
+<h2 class="chapter"><span class="cn">CHAPTER 11</span>商业模式设计</h2>
+
+<p class="lead">本系统面向“多品种、小批量、强质量约束”的航空与高端精密加工企业。商业模式应以“私有化交付 + 年度服务”为主，SaaS 作为远期选项。以下价格为依据国内同类 MES/QMS 产品的建议区间，需结合客户规模、模块范围与竞争态势调整。</p>
+
+<h3>11.1 目标客户</h3>
+<table>
+  <thead><tr><th style="width:22%">客户类型</th><th style="width:16%">规模</th><th>核心痛点</th><th style="width:26%">匹配模块</th></tr></thead>
+  <tbody>
+    <tr><td>航空零部件加工</td><td>100–500 人</td><td>AS9100 审核、首件与特殊过程、单件追溯、客户 CoC 要求</td><td>质量、追溯、外协、生产、CoC</td></tr>
+    <tr><td>军工配套企业</td><td>200–1000 人</td><td>内网部署、数据不出厂、批次与序列号追溯、审签留痕</td><td>全模块 + 私有化 + 审计</td></tr>
+    <tr><td>精密模具/医疗器械</td><td>50–200 人</td><td>工艺变更频繁、良率与过程能力、供应商质量</td><td>工程、SPC、供应商绩效</td></tr>
+    <tr><td>汽车零部件（IATF16949）</td><td>100–500 人</td><td>PPAP、SPC、批次追溯、供应商 SCAR</td><td>质量、SPC、追溯、采购</td></tr>
+  </tbody>
+</table>
+
+<h3>11.2 收入模式</h3>
+<table>
+  <thead><tr><th style="width:19%">模式</th><th style="width:27%">内容</th><th style="width:16%">计费方式</th><th>建议价格（人民币）</th></tr></thead>
+  <tbody>
+    <tr><td>私有化 License（永久）</td><td>单工厂软件使用权，含标准模块与一年维保</td><td>一次性</td><td>标准版 18–28 万；专业版 35–60 万；集团版 80–150 万</td></tr>
+    <tr><td>年度订阅（私有化）</td><td>License + 版本升级 + 远程支持，不含实施</td><td>年付</td><td>License 价的 30–40%，或 8–20 万/年</td></tr>
+    <tr><td>SaaS 多租户</td><td>云端开通、按账号与工厂计费（需产品化改造）</td><td>月/年</td><td>199–499 元/用户/月；1.5–5 万/工厂/年</td></tr>
+    <tr><td>模块加购</td><td>SPC、单件追溯、供应商协同、设备联网、量具管理</td><td>一次性或年费</td><td>6–20 万/模块</td></tr>
+    <tr><td>实施服务</td><td>调研、配置、数据迁移、培训、UAT 支持</td><td>人天/项目</td><td>2,500–4,000 元/人天；项目 6–30 万</td></tr>
+    <tr><td>合规增值包</td><td>AS9100/NADCAP/军标证据链配置、审核陪跑、等保协助</td><td>年</td><td>8–25 万/年</td></tr>
+    <tr><td>托管运维</td><td>7×24 监控、备份、补丁、季度巡检</td><td>月</td><td>3,000–8,000 元/月</td></tr>
+    <tr><td>渠道/OEM</td><td>区域集成商分销、贴牌</td><td>折扣供货</td><td>供货价 5–7 折，厂商保留升级与云服务收入</td></tr>
+  </tbody>
+</table>
+
+<h3>11.3 版本与报价结构</h3>
+<table>
+  <thead><tr><th style="width:14%">版本</th><th>包含模块</th><th class="c" style="width:10%">账号上限</th><th class="c" style="width:15%">License</th><th class="c" style="width:13%">实施</th><th class="c" style="width:13%">年维保</th></tr></thead>
+  <tbody>
+    <tr><td><b>标准版</b></td><td>销售、工程、采购、库存、生产、质量基础、发货、财务基础</td><td class="c">50</td><td class="c">18–28 万</td><td class="c">6–12 万</td><td class="c">3–4 万</td></tr>
+    <tr><td><b>专业版</b></td><td>标准版 + 外协、FAI、SPC、单件追溯、供应商绩效/SCAR、CoC</td><td class="c">150</td><td class="c">35–60 万</td><td class="c">15–30 万</td><td class="c">7–12 万</td></tr>
+    <tr><td><b>集团版</b></td><td>专业版 + 多组织、集中主数据、跨厂报表、开放 API</td><td class="c">500+</td><td class="c">80–150 万</td><td class="c">40–80 万</td><td class="c">16–30 万</td></tr>
+  </tbody>
+</table>
+
+<h3>11.4 客户终身价值示例（专业版）</h3>
+<table>
+  <thead><tr><th style="width:34%">项目</th><th class="c" style="width:18%">首年</th><th class="c" style="width:18%">第 2–5 年/年</th><th class="c">5 年合计</th></tr></thead>
+  <tbody>
+    <tr><td>License</td><td class="c">45 万</td><td class="c">—</td><td class="c">45 万</td></tr>
+    <tr><td>实施服务</td><td class="c">20 万</td><td class="c">—</td><td class="c">20 万</td></tr>
+    <tr><td>年度维保/订阅</td><td class="c">含</td><td class="c">9 万</td><td class="c">36 万</td></tr>
+    <tr><td>模块加购（第 2 年追溯扩展）</td><td class="c">—</td><td class="c">10 万（一次性）</td><td class="c">10 万</td></tr>
+    <tr><td><b>合计</b></td><td class="c"><b>65 万</b></td><td class="c"><b>约 9 万</b></td><td class="c"><b>111 万</b></td></tr>
+  </tbody>
+</table>
+
+<figure>
+  <div class="svg-box">
+  <svg viewBox="0 0 760 210" xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, Segoe UI, Arial">
+    <text x="0" y="16" font-size="12.5" font-weight="700" fill="#12304f">收入结构演进建议（占比示意）</text>
+    <g font-size="9">
+      <rect x="0" y="34" width="760" height="30" fill="#eef3f8"/>
+      <rect x="0" y="34" width="380" height="30" fill="#12304f"/>
+      <text x="190" y="53" text-anchor="middle" fill="#fff">License + 实施 70%</text>
+      <rect x="380" y="34" width="228" height="30" fill="#1f5c99"/>
+      <text x="494" y="53" text-anchor="middle" fill="#fff">年度维保 25%</text>
+      <rect x="608" y="34" width="152" height="30" fill="#5fa8e8"/>
+      <text x="684" y="53" text-anchor="middle" fill="#fff">增值服务 5%</text>
+      <text x="0" y="80" fill="#5b6b7c">第 1 年（项目型）</text>
+
+      <rect x="0" y="94" width="760" height="30" fill="#eef3f8"/>
+      <rect x="0" y="94" width="300" height="30" fill="#12304f"/>
+      <text x="150" y="113" text-anchor="middle" fill="#fff">License + 实施 45%</text>
+      <rect x="300" y="94" width="270" height="30" fill="#1f5c99"/>
+      <text x="435" y="113" text-anchor="middle" fill="#fff">订阅/维保 35%</text>
+      <rect x="570" y="94" width="190" height="30" fill="#5fa8e8"/>
+      <text x="665" y="113" text-anchor="middle" fill="#fff">模块与增值 20%</text>
+      <text x="0" y="140" fill="#5b6b7c">第 2–3 年（复购型）</text>
+
+      <rect x="0" y="154" width="760" height="30" fill="#eef3f8"/>
+      <rect x="0" y="154" width="220" height="30" fill="#12304f"/>
+      <text x="110" y="173" text-anchor="middle" fill="#fff">新客 25%</text>
+      <rect x="220" y="154" width="330" height="30" fill="#1f5c99"/>
+      <text x="385" y="173" text-anchor="middle" fill="#fff">存量订阅 50%</text>
+      <rect x="550" y="154" width="210" height="30" fill="#5fa8e8"/>
+      <text x="655" y="173" text-anchor="middle" fill="#fff">增值与渠道 25%</text>
+      <text x="0" y="200" fill="#5b6b7c">第 4–5 年（平台型）</text>
+    </g>
+  </svg>
+  </div>
+  <figcaption>图 11-1　收入结构演进。目标是把一次性项目收入占比从 70% 降到 25%，让续费与增值成为主体。</figcaption>
+</figure>
+
+<h3>11.5 报价策略与折扣边界</h3>
+<table>
+  <thead><tr><th style="width:22%">情形</th><th style="width:18%">建议折扣</th><th>条件</th></tr></thead>
+  <tbody>
+    <tr><td>首个标杆客户</td><td>7–8 折</td><td>允许案例署名与参观，配合产品改进反馈</td></tr>
+    <tr><td>多工厂一次性签约</td><td>每增加一厂按首厂 50–60% 计</td><td>统一版本、统一运维、同一合同期内</td></tr>
+    <tr><td>纯订阅（不买永久 License）</td><td>不低于 License 年化 40%</td><td>合同期 ≥ 3 年，预付一年</td></tr>
+    <tr><td>渠道项目</td><td>供货 5–7 折</td><td>渠道负责实施与一线支持，厂商负责二线与升级</td></tr>
+    <tr><td>战略行业客户</td><td>个案审批</td><td>换取行业认证、联合品牌或大规模复制机会</td></tr>
+  </tbody>
+</table>
+
+<h3>11.6 SLA 分级</h3>
+<table>
+  <thead><tr><th style="width:14%">级别</th><th class="c" style="width:14%">可用性</th><th class="c" style="width:14%">服务时间</th><th class="c" style="width:14%">响应</th><th class="c" style="width:14%">恢复</th><th class="c">价格系数</th></tr></thead>
+  <tbody>
+    <tr><td>基础</td><td class="c">99.5%</td><td class="c">5×8</td><td class="c">4 小时</td><td class="c">次日</td><td class="c">1.00</td></tr>
+    <tr><td>高级</td><td class="c">99.9%</td><td class="c">7×12</td><td class="c">1 小时</td><td class="c">4 小时</td><td class="c">1.25</td></tr>
+    <tr><td>关键</td><td class="c">99.95%</td><td class="c">7×24</td><td class="c">30 分钟</td><td class="c">2 小时</td><td class="c">1.50</td></tr>
+  </tbody>
+</table>
+<p class="small">SLA 的可用性仅在客户满足推荐部署架构（独立数据库、监控、备份、双机或等效冗余）时承诺；单机部署建议只承诺 99.5%。</p>
+
+<h3>11.7 合同关键条款</h3>
+<div class="grid2">
+  <div class="card"><div class="h">交付与验收</div><ul><li>以第 10 章验收清单为附件，UAT 用例通过率 ≥ 95%</li><li>明确数据迁移范围与责任边界（客户提供、厂商校验）</li><li>验收期为上线后 15–30 个工作日</li></ul></div>
+  <div class="card"><div class="h">知识产权与数据</div><ul><li>软件著作权归厂商；客户获得约定范围内的使用权</li><li>客户业务数据归客户所有，厂商仅在服务期处理</li><li>可选源代码托管（escrow），触发条件写入合同</li></ul></div>
+  <div class="card"><div class="h">服务与升级</div><ul><li>维保含同大版本升级与远程支持，不含二次开发</li><li>重大版本升级需客户确认窗口</li><li>二线支持与现场服务另行计费</li></ul></div>
+  <div class="card"><div class="h">退出与续约</div><ul><li>终止时提供全量数据导出（CSV/SQL）与迁移协助</li><li>续费涨价上限建议写入合同（如 ≤ 5%/年）</li><li>保密义务在合同终止后持续 3–5 年</li></ul></div>
+</div>
+
+<h3>11.8 定价之外的关键动作</h3>
+<ul>
+  <li><b>先做标杆：</b>用 1–2 家航空/军工客户打磨验收材料与合规证据包，比打折更能降低后续获客成本。</li>
+  <li><b>把实施产品化：</b>标准调研问卷、主数据模板、UAT 用例库、培训课件，把实施人天从 40 天压到 15 天，毛利才能成立。</li>
+  <li><b>用合规做溢价：</b>航空客户愿意为“审核通过”付费，而不是为“功能多”付费。把 AS9100/NADCAP 证据链做成可售包。</li>
+  <li><b>谨慎承诺 SaaS：</b>多租户改造与运维投入大，首年建议以私有化 + 托管运维覆盖云端需求。</li>
+</ul>
+
+<!-- ============ 12 路线图 ============ -->
+<h2 class="chapter"><span class="cn">CHAPTER 12</span>路线图与 Go/No-Go</h2>
+
+<h3>12.1 0–12 个月节奏</h3>
+<figure>
+  <div class="svg-box">
+  <svg viewBox="0 0 760 240" xmlns="http://www.w3.org/2000/svg" font-family="Microsoft YaHei, Segoe UI, Arial">
+    <line x1="30" y1="150" x2="740" y2="150" stroke="#c9d3de" stroke-width="2"/>
+    <g font-size="9.5">
+      <!-- 阶段 1 -->
+      <circle cx="90" cy="150" r="7" fill="#b3261e"/>
+      <text x="90" y="132" text-anchor="middle" fill="#b3261e" font-weight="700">第 0–1 月</text>
+      <rect x="40" y="164" width="150" height="52" fill="#fdf5f4" stroke="#e6b9b4"/>
+      <text x="50" y="180" fill="#12304f" font-weight="700">P0 工程化</text>
+      <text x="50" y="195" fill="#5b6b7c">数据库/安全/部署</text>
+      <text x="50" y="208" fill="#5b6b7c">备份/测试/监控</text>
+      <!-- 阶段 2 -->
+      <circle cx="260" cy="150" r="7" fill="#b26a00"/>
+      <text x="260" y="132" text-anchor="middle" fill="#b26a00" font-weight="700">第 1–3 月</text>
+      <rect x="200" y="94" width="160" height="44" fill="#fffaf1" stroke="#e8cf9f"/>
+      <text x="210" y="110" fill="#12304f" font-weight="700">首厂试点上线</text>
+      <text x="210" y="125" fill="#5b6b7c">并行运行 + 验收材料</text>
+      <!-- 阶段 3 -->
+      <circle cx="450" cy="150" r="7" fill="#1f5c99"/>
+      <text x="450" y="132" text-anchor="middle" fill="#1f5c99" font-weight="700">第 3–6 月</text>
+      <rect x="380" y="164" width="170" height="52" fill="#eef4fb" stroke="#b9cfe6"/>
+      <text x="390" y="180" fill="#12304f" font-weight="700">3–5 家付费客户</text>
+      <text x="390" y="195" fill="#5b6b7c">P1 报表/导入/审计</text>
+      <text x="390" y="208" fill="#5b6b7c">渠道与实施标准化</text>
+      <!-- 阶段 4 -->
+      <circle cx="650" cy="150" r="7" fill="#2e7d32"/>
+      <text x="650" y="132" text-anchor="middle" fill="#2e7d32" font-weight="700">第 6–12 月</text>
+      <rect x="580" y="94" width="160" height="44" fill="#f1f8f2" stroke="#b9d8bb"/>
+      <text x="590" y="110" fill="#12304f" font-weight="700">产品化与规模化</text>
+      <text x="590" y="125" fill="#5b6b7c">多组织 / License / 开放 API</text>
+    </g>
+    <text x="30" y="232" font-size="8.2" fill="#5b6b7c">里程碑判定：阶段 1 结束时必须通过第 10 章 24 项验收中的前 14 项，否则不进入客户现场。</text>
+  </svg>
+  </div>
+  <figcaption>图 12-1　从工程化补齐到规模化交付的 12 个月节奏</figcaption>
+</figure>
+
+<table>
+  <thead><tr><th style="width:14%">阶段</th><th style="width:34%">目标</th><th>关键交付物</th></tr></thead>
+  <tbody>
+    <tr><td>第 0–1 月</td><td>关闭 8 项 P0，具备首厂上线条件</td><td>PostgreSQL 基线、安全加固版本、Dockerfile/Nginx、备份脚本、CI 与 30 个回归用例</td></tr>
+    <tr><td>第 1–3 月</td><td>首厂试点成功，形成可复制的实施方法</td><td>UAT 报告、数据迁移模板、培训课件、运维手册、验收确认单</td></tr>
+    <tr><td>第 3–6 月</td><td>3–5 家付费客户，验证定价与交付效率</td><td>报表打印、批量导入、审计查询、渠道协议、SLA 合同模板</td></tr>
+    <tr><td>第 6–12 月</td><td>产品化与规模化，评估 SaaS</td><td>多组织、License 机制、开放 API、设备联网试点、年度续费率 ≥ 85%</td></tr>
+  </tbody>
+</table>
+
+<h3>12.2 Go / No-Go 决策清单</h3>
+<table>
+  <thead><tr><th style="width:52%">问题</th><th class="c" style="width:12%">答案</th><th>说明</th></tr></thead>
+  <tbody>
+    <tr><td>客户现场能否用一条命令重建数据库？</td><td class="c"><span class="tag red">否</span></td><td>当前迁移被 gitignore，需先完成 P0-1</td></tr>
+    <tr><td>默认账号是否已强制改密？</td><td class="c"><span class="tag red">否</span></td><td>P0-2</td></tr>
+    <tr><td>外网是否能直连数据库或 API 端口？</td><td class="c"><span class="tag green">可控制</span></td><td>按第 5 章绑定 127.0.0.1 与防火墙即可</td></tr>
+    <tr><td>附件能否在服务重启后仍然存在？</td><td class="c"><span class="tag red">否</span></td><td>P0-4 未完成，仅有元数据</td></tr>
+    <tr><td>是否有可执行的备份与恢复演练记录？</td><td class="c"><span class="tag red">否</span></td><td>P0-6</td></tr>
+    <tr><td>核心门禁是否有自动化回归保护？</td><td class="c"><span class="tag red">否</span></td><td>P0-7</td></tr>
+    <tr><td>客户问题能否在 30 分钟内定位到日志？</td><td class="c"><span class="tag amber">部分</span></td><td>有审计日志，缺请求 ID 与结构化日志</td></tr>
+    <tr><td>能否说清客户现场运行的版本？</td><td class="c"><span class="tag red">否</span></td><td>108 个文件未提交，需建立发布 tag</td></tr>
+  </tbody>
+</table>
+
+<div class="callout warn">
+  <b>No-Go 判定：</b>上表出现 3 项及以上“否”，即不得进入客户生产环境。当前为 6 项“否”，结论明确：先做工程化，再谈商业化。
+</div>
+
+<h3>12.3 给决策层的三件事</h3>
+<div class="grid2">
+  <div class="card"><div class="h">第一件：冻结功能，投入工程化</div><ul><li>暂停新增业务模块 4–6 周</li><li>集中关闭 8 项 P0</li><li>建立发布与回滚纪律</li></ul></div>
+  <div class="card"><div class="h">第二件：用一家客户做深</div><ul><li>选择有 AS9100 审核压力的航空客户</li><li>以“审核通过”为验收目标</li><li>沉淀证据包与实施模板</li></ul></div>
+  <div class="card"><div class="h">第三件：把定价锚在合规价值上</div><ul><li>不以功能数量对标低价 MES</li><li>以追溯、门禁、审核证据溢价</li><li>首年项目制，次年转订阅</li></ul></div>
+  <div class="card"><div class="h">不要做的事</div><ul><li>不要在 P0 未关闭时承诺上线日期</li><li>不要用演示环境冒充生产环境</li><li>不要首年投入 SaaS 多租户</li></ul></div>
+</div>
+
+<!-- ============ 附录 ============ -->
+<h2 class="chapter"><span class="cn">APPENDIX</span>附录：速查表</h2>
+
+<h3>A.1 关键路径与端口</h3>
+<table>
+  <thead><tr><th style="width:34%">项目</th><th>值</th></tr></thead>
+  <tbody>
+    <tr><td>后端入口</td><td><code>/opt/aeromachining/app/backend/dist/main.js</code></td></tr>
+    <tr><td>前端静态站点</td><td><code>/var/www/aeromachining</code></td></tr>
+    <tr><td>环境变量</td><td><code>/opt/aeromachining/app/backend/.env</code>（权限 600）</td></tr>
+    <tr><td>systemd 单元</td><td><code>/etc/systemd/system/aero-api.service</code></td></tr>
+    <tr><td>Nginx 站点</td><td><code>/etc/nginx/sites-available/aeromachining</code></td></tr>
+    <tr><td>备份目录</td><td><code>/var/backups/aero</code></td></tr>
+    <tr><td>日志目录</td><td><code>/var/log/aero</code></td></tr>
+    <tr><td>默认管理员</td><td><code>admin</code>（初始口令见 seed，首次登录必须修改）</td></tr>
+  </tbody>
+</table>
+
+<h3>A.2 常用运维命令</h3>
+<pre><code># 服务
+sudo systemctl status aero-api
+sudo systemctl restart aero-api
+sudo journalctl -u aero-api -n 200 --no-pager
+
+# 数据库
+sudo -u postgres psql -d aeromachining -c "select count(*) from \"User\";"
+sudo -u postgres psql -d aeromachining -c "select pid,state,query_start,query from pg_stat_activity where state='active';"
+
+# 迁移状态
+cd /opt/aeromachining/app/backend &amp;&amp; npx prisma migrate status
+
+# 备份与恢复
+/opt/aeromachining/scripts/backup.sh
+ls -lh /var/backups/aero
+
+# Nginx
+sudo nginx -t &amp;&amp; sudo systemctl reload nginx
+sudo tail -f /var/log/nginx/access.log</code></pre>
+
+<h3>A.3 术语</h3>
+<table>
+  <thead><tr><th style="width:16%">缩写</th><th>含义</th></tr></thead>
+  <tbody>
+    <tr><td>FAI</td><td>首件检验（First Article Inspection）</td></tr>
+    <tr><td>IQC</td><td>来料检验（Incoming Quality Control）</td></tr>
+    <tr><td>SPC</td><td>统计过程控制，含 Cp/Cpk、Pp/Ppk 与控制图</td></tr>
+    <tr><td>MRB</td><td>材料评审委员会，处置不合格品</td></tr>
+    <tr><td>CoC</td><td>合格证明（Certificate of Conformance）</td></tr>
+    <tr><td>SCAR</td><td>供应商纠正措施请求</td></tr>
+    <tr><td>RPO / RTO</td><td>恢复点目标 / 恢复时间目标</td></tr>
+    <tr><td>SLA</td><td>服务级别协议</td></tr>
+  </tbody>
+</table>
+
+<div class="footer-line">
+  文档版本 V1.0 · 事实基准日 2026-11-29 · 评估范围：当前工作区代码与配置 · 本手册不构成对未实现能力的承诺。价格与 SLA 为建议区间，最终以合同为准。
+</div>
+
+<div class="sig">
+  <div>编制：____________________　日期：__________</div>
+  <div>审批：____________________　日期：__________</div>
+</div>
+
+</body>
+</html>

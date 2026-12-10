@@ -25,8 +25,11 @@
           <el-menu-item index="/master-data/customers">客户管理</el-menu-item>
           <el-menu-item index="/master-data/materials">物料管理</el-menu-item>
           <el-menu-item index="/master-data/equipment">设备管理</el-menu-item>
+          <el-menu-item index="/master-data/gauges">量具管理</el-menu-item>
+          <el-menu-item index="/master-data/work-centers">工作中心</el-menu-item>
           <el-menu-item index="/master-data/suppliers">供应商管理</el-menu-item>
           <el-menu-item index="/master-data/products">产品管理</el-menu-item>
+          <el-menu-item index="/master-data/employees">员工管理</el-menu-item>
         </el-sub-menu>
 
         <el-sub-menu index="sales">
@@ -37,6 +40,16 @@
           <el-menu-item index="/rfqs">询价管理</el-menu-item>
           <el-menu-item index="/quotes">报价管理</el-menu-item>
           <el-menu-item index="/sales-orders">销售订单</el-menu-item>
+        </el-sub-menu>
+
+        <el-sub-menu index="engineering">
+          <template #title>
+            <el-icon><Document /></el-icon>
+            <span>工程技术</span>
+          </template>
+          <el-menu-item index="/engineering">工艺路线</el-menu-item>
+          <el-menu-item index="/engineering/boms">BOM 维护</el-menu-item>
+          <el-menu-item index="/engineering/ecn">工程变更 ECN</el-menu-item>
         </el-sub-menu>
 
         <el-sub-menu index="production">
@@ -53,6 +66,7 @@
             <el-icon><Shop /></el-icon>
             <span>供应链</span>
           </template>
+          <el-menu-item index="/mrp">MRP 运算</el-menu-item>
           <el-menu-item index="/inventory">库存管理</el-menu-item>
           <el-menu-item index="/purchase">采购管理</el-menu-item>
           <el-menu-item index="/outsourcing">外协管理</el-menu-item>
@@ -60,7 +74,7 @@
 
         <el-sub-menu index="logistics">
           <template #title>
-            <el-icon><Vehicle /></el-icon>
+            <el-icon><Van /></el-icon>
             <span>物流</span>
           </template>
           <el-menu-item index="/shipments">发货管理</el-menu-item>
@@ -70,6 +84,16 @@
           <el-icon><Money /></el-icon>
           <span>财务</span>
         </el-menu-item>
+
+        <el-sub-menu index="system">
+          <template #title>
+            <el-icon><Setting /></el-icon>
+            <span>系统管理</span>
+          </template>
+          <el-menu-item index="/users">用户与角色</el-menu-item>
+          <el-menu-item index="/audit-logs">审计日志</el-menu-item>
+          <el-menu-item index="/retention">保存期管理</el-menu-item>
+        </el-sub-menu>
       </el-menu>
     </el-aside>
 
@@ -123,18 +147,28 @@ const currentRoute = computed(() => {
     Customers: '客户管理',
     Materials: '物料管理',
     Equipment: '设备管理',
+    Gauges: '量具管理',
+    WorkCenters: '工作中心',
     Suppliers: '供应商管理',
     Products: '产品管理',
+    Employees: '员工管理',
     Rfqs: '询价管理',
     Quotes: '报价管理',
+    Engineering: '工艺路线',
+    BomMaintenance: 'BOM 维护',
+    Ecn: '工程变更 ECN',
     SalesOrders: '销售订单',
     Production: '生产订单',
     Quality: '质量管理',
+    Mrp: 'MRP 物料需求',
     Inventory: '库存管理',
     Purchase: '采购管理',
     Outsourcing: '外协管理',
     Shipments: '发货管理',
     Finance: '财务管理',
+    Users: '用户与角色',
+    AuditLogs: '审计日志',
+    Retention: '保存期管理',
   }
   return routeMap[name] || ''
 })

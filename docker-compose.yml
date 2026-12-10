@@ -1,55 +1,131 @@
-version: '3.8'
+# ============================================================
+# AeroMachiningOS 生产部署编排（单机 Docker Compose）
+# 用法：
+#   1. cp .env.production.example .env 并填写非敏感配置
+#   2. bash deploy/gen-secrets.sh            # 生成密钥到 ./secrets（数据库/JWT/MinIO/管理员）
+#   3. bash deploy/init-cert.sh <内网IP>     # 生成 HTTPS 证书（见 .env.production.example）
+#   4. docker compose up -d --build
+#   5. docker compose ps 查看各服务健康状态
+# ============================================================
 
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: aeromachining-postgres
-    ports:
-      - "5432:5432"
+    restart: unless-stopped
     environment:
-      POSTGRES_DB: aeromachining
-      POSTGRES_USER: admin
-      POSTGRES_PASSWORD: password
+      POSTGRES_USER: ${POSTGRES_USER:-aeromachining}
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+      POSTGRES_DB: ${POSTGRES_DB:-aeromachining}
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - pgdata:/var/lib/postgresql/data
+      - ./secrets:/run/secrets:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U admin -d aeromachining"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-
-  minio:
-    image: minio/minio:latest
-    container_name: aeromachining-minio
-    ports:
-      - "9000:9000"
-      - "9001:9001"
-    environment:
-      MINIO_ROOT_USER: admin
-      MINIO_ROOT_PASSWORD: password
-    volumes:
-      - minio_data:/data
-    command: server /data --console-address ":9001"
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-aeromachining} -d ${POSTGRES_DB:-aeromachining}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
 
   redis:
     image: redis:7-alpine
-    container_name: aeromachining-redis
-    ports:
-      - "6379:6379"
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
     volumes:
-      - redis_data:/data
+      - redisdata:/data
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  minio:
+    image: minio/minio:latest
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD_FILE: /run/secrets/minio_root_password
+    volumes:
+      - miniodata:/data
+      - ./secrets:/run/secrets:ro
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # 一次性初始化 MinIO 存储桶（等待 MinIO 就绪后建桶并退出）
+  minio-init:
+    image: minio/mc:latest
+    depends_on:
+      - minio
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_ROOT_PASSWORD_FILE: /run/secrets/minio_root_password
+      MINIO_BUCKET: ${MINIO_BUCKET:-aeromachining}
+    volumes:
+      - ./secrets:/run/secrets:ro
+    entrypoint: >
+      /bin/sh -c "
+      MINIO_ROOT_PASSWORD=\"$$(cat $$MINIO_ROOT_PASSWORD_FILE)\";
+      until mc alias set local http://minio:9000 $$MINIO_ROOT_USER \"$$MINIO_ROOT_PASSWORD\"; do
+        echo '等待 MinIO 就绪...'; sleep 2;
+      done;
+      mc mb --ignore-existing local/$$MINIO_BUCKET;
+      echo 'MinIO 存储桶已就绪: '$$MINIO_BUCKET;
+      exit 0;
+      "
+
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio-init:
+        condition: service_completed_successfully
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "3000"
+      DATABASE_URL_FILE: /run/secrets/database_url
+      JWT_SECRET_FILE: /run/secrets/jwt_secret
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-15m}
+      REFRESH_TOKEN_EXPIRES_DAYS: ${REFRESH_TOKEN_EXPIRES_DAYS:-7}
+      CORS_ORIGINS: ${CORS_ORIGINS:-}
+      ADMIN_INITIAL_PASSWORD_FILE: /run/secrets/admin_initial_password
+      SEED_ON_START: ${SEED_ON_START:-false}
+      MINIO_ENDPOINT: minio
+      MINIO_PORT: "9000"
+      MINIO_USE_SSL: "false"
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
+      MINIO_SECRET_KEY_FILE: /run/secrets/minio_root_password
+      MINIO_BUCKET: ${MINIO_BUCKET:-aeromachining}
+      REDIS_URL: redis://redis:6379
+      LOGIN_RATE_LIMIT_WINDOW_SEC: ${LOGIN_RATE_LIMIT_WINDOW_SEC:-60}
+      LOGIN_RATE_LIMIT_MAX_ATTEMPTS: ${LOGIN_RATE_LIMIT_MAX_ATTEMPTS:-20}
+    volumes:
+      - ./secrets:/run/secrets:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:3000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  web:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    volumes:
+      - ./certs:/etc/nginx/certs:ro
+    ports:
+      - "${WEB_PORT:-80}:80"
+      - "${WEB_HTTPS_PORT:-443}:443"
 
 volumes:
-  postgres_data:
-  minio_data:
-  redis_data:
+  pgdata:
+  redisdata:
+  miniodata:

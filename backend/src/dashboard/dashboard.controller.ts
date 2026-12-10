@@ -1,4 +1,4 @@
-import { Controller, Get, UseGuards } from '@nestjs/common';
+import { Controller, Get, Query, UseGuards } from '@nestjs/common';
 import { DashboardService } from './dashboard.service';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 
@@ -9,6 +9,11 @@ export class DashboardController {
 
   @Get('overview')
   async getOverview() {
+    return this.dashboardService.getOverview();
+  }
+
+  @Get('stats')
+  async getStats() {
     return this.dashboardService.getOverview();
   }
 
@@ -35,5 +40,10 @@ export class DashboardController {
   @Get('activities')
   async getRecentActivities() {
     return this.dashboardService.getRecentActivities();
+  }
+
+  @Get('recent-activities')
+  async getRecentActivitiesWithLimit(@Query('limit') limit?: number) {
+    return this.dashboardService.getRecentActivities(limit || 10);
   }
 }

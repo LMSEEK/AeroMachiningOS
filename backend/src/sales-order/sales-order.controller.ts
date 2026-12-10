@@ -46,4 +46,9 @@ export class SalesOrderController {
   async closeOrder(@Param('id') id: string, @Req() req: any) {
     return this.salesOrderService.closeOrder(id, req.user.userId);
   }
+
+  @Post(':id/generate-production')
+  async generateProduction(@Param('id') id: string, @Req() req: any) {
+    return this.salesOrderService.generateProductionFromRouting(id, req.user.userId);
+  }
 }

@@ -1,0 +1,1079 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>AeroMachiningOS 系统架构文档</title>
+<style>
+  @page { size: A4; margin: 15mm 13mm 15mm 13mm; }
+  :root{
+    --ink:#1f2328; --muted:#5b6573; --line:#d8dee6; --line-soft:#e8ecf1;
+    --brand:#0b6b43; --brand-2:#0f7b4d; --brand-soft:#eaf5ef; --brand-wash:#f4faf7;
+    --surface:#ffffff; --panel:#f7f8fa; --warn:#9a5b00; --danger:#a4262c;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:#eceff2; color:var(--ink);
+    font-family:"Segoe UI","Microsoft YaHei","PingFang SC",sans-serif;
+    font-size:10.5pt; line-height:1.65;
+  }
+  .doc{
+    width:210mm; min-height:297mm; margin:0 auto; background:var(--surface);
+    padding:18mm 16mm 16mm;
+  }
+  @media print{
+    body{background:#fff;}
+    .doc{width:auto;margin:0;padding:0;}
+    .section{page-break-before:always;}
+    .cover{page-break-after:always;}
+    .toc{page-break-after:always;}
+    tr, .callout, .figure, .kpi{page-break-inside:avoid;}
+    thead{display:table-header-group;}
+  }
+  /* 封面 */
+  .cover{min-height:250mm; display:flex; flex-direction:column; justify-content:space-between;}
+  .cover-top{border-top:6px solid var(--brand); padding-top:14mm;}
+  .eyebrow{font-size:10pt; letter-spacing:.22em; color:var(--brand); font-weight:600; text-transform:uppercase;}
+  .cover h1{font-size:30pt; line-height:1.25; margin:8mm 0 4mm; letter-spacing:.01em;}
+  .cover .sub{font-size:14pt; color:var(--muted); margin-bottom:10mm;}
+  .meta{border-top:1px solid var(--line); border-bottom:1px solid var(--line); padding:5mm 0; display:grid; grid-template-columns:1fr 1fr; gap:3mm 10mm; font-size:10pt;}
+  .meta div{display:flex; gap:3mm;}
+  .meta span{color:var(--muted); min-width:20mm;}
+  .abstract{background:var(--brand-wash); border-left:4px solid var(--brand); padding:5mm 6mm; font-size:10pt; color:#2b3a33;}
+  .cover-foot{font-size:9pt; color:var(--muted); border-top:1px solid var(--line); padding-top:4mm; display:flex; justify-content:space-between;}
+  /* 目录 */
+  .toc h2{font-size:16pt; margin:0 0 6mm; padding-bottom:3mm; border-bottom:2px solid var(--ink);}
+  .toc-grid{display:grid; grid-template-columns:1fr 1fr; gap:2mm 12mm;}
+  .toc-item{display:flex; gap:4mm; align-items:baseline; border-bottom:1px dotted var(--line); padding:2.2mm 0; font-size:10pt;}
+  .toc-item b{color:var(--brand); font-family:Consolas,monospace; font-weight:600;}
+  /* 章节 */
+  .sec-head{display:flex; align-items:baseline; gap:5mm; border-bottom:2px solid var(--ink); padding-bottom:2.5mm; margin:0 0 6mm;}
+  .sec-no{font-family:Consolas,monospace; font-size:13pt; color:var(--brand); font-weight:700;}
+  h1{font-size:19pt; margin:0; line-height:1.3;}
+  h2{font-size:13pt; margin:7mm 0 3mm; color:var(--ink);}
+  h3{font-size:11pt; margin:5mm 0 2mm; color:var(--brand);}
+  p{margin:0 0 3mm;}
+  ul,ol{margin:0 0 3mm; padding-left:6mm;}
+  li{margin:1.2mm 0;}
+  .lead{font-size:11pt; color:#33404a; margin-bottom:5mm;}
+  .muted{color:var(--muted);}
+  /* 表格 */
+  table{width:100%; border-collapse:collapse; margin:2mm 0 5mm; font-size:9.3pt; line-height:1.5;}
+  th,td{border:1px solid var(--line); padding:2.1mm 2.4mm; text-align:left; vertical-align:top;}
+  th{background:#f1f3f5; font-weight:600; color:#2b333c;}
+  tbody tr:nth-child(even){background:#fbfcfd;}
+  td code, th code, p code, li code{font-family:Consolas,"Courier New",monospace; font-size:8.8pt; background:#f2f4f6; border:1px solid var(--line-soft); border-radius:3px; padding:0 1mm; white-space:nowrap;}
+  .center{text-align:center;}
+  .nowrap{white-space:nowrap;}
+  /* 标注块 */
+  .callout{background:var(--brand-wash); border-left:4px solid var(--brand); padding:3.5mm 4.5mm; margin:3mm 0 5mm; font-size:9.8pt;}
+  .callout b{color:var(--brand);}
+  .grid2{display:grid; grid-template-columns:1fr 1fr; gap:3mm 6mm;}
+  .kpi{border:1px solid var(--line); border-radius:2mm; padding:3mm 3.5mm; background:#fff;}
+  .kpi .v{font-size:15pt; font-weight:700; color:var(--brand); line-height:1.3;}
+  .kpi .l{font-size:9pt; color:var(--muted); margin-top:1mm;}
+  .figure{border:1px solid var(--line); border-radius:2mm; padding:4mm 4mm 2mm; margin:3mm 0 3mm; background:#fbfcfd;}
+  .figure svg{display:block; width:100%; height:auto;}
+  .figure .cap{text-align:center; font-size:9pt; color:var(--muted); margin-top:2mm;}
+  .badge{display:inline-block; font-size:8.6pt; padding:0 2mm; border-radius:999px; border:1px solid var(--line); background:#fff; color:var(--muted);}
+  .badge.g{color:var(--brand); border-color:#b9dcc9; background:var(--brand-soft);}
+  .badge.w{color:var(--warn); border-color:#ead8b6; background:#fdf7ea;}
+  .badge.d{color:var(--danger); border-color:#e9c3c5; background:#fcf0f0;}
+  /* 部署拓扑 */
+  .topo{display:grid; grid-template-columns:repeat(5,1fr); gap:3mm; align-items:stretch; margin:3mm 0 5mm;}
+  .topo .n{border:1px solid var(--line); border-radius:2mm; background:#fff; padding:3mm; text-align:center; font-size:9pt;}
+  .topo .n b{display:block; font-size:9.6pt; margin-bottom:1mm;}
+  .topo .n.hot{border-color:#b9dcc9; background:var(--brand-soft);}
+  /* SVG 图形样式 */
+  .diagram text{font-family:"Segoe UI","Microsoft YaHei",sans-serif;}
+  .d-title{fill:#1f2328; font-size:14px; font-weight:600;}
+  .d-text{fill:#1f2328; font-size:14px;}
+  .d-muted{fill:#5b6573; font-size:12px;}
+  .d-mono{fill:#5b6573; font-size:12px; font-family:Consolas,monospace;}
+  .d-brand-text{fill:#0b6b43; font-size:14px; font-weight:600;}
+  .d-brand-cap{fill:#0b6b43; font-size:12px; font-weight:600;}
+  .d-panel{fill:#f7f8fa; stroke:#d8dee6; stroke-dasharray:5 4;}
+  .d-box{fill:#ffffff; stroke:#d8dee6;}
+  .d-brand-box{fill:#eaf5ef; stroke:#0b6b43;}
+  .d-arr{stroke:#5b6573; stroke-width:1.5; fill:none; stroke-linecap:round; stroke-linejoin:round;}
+  .d-arr-brand{stroke:#0b6b43; stroke-width:2; fill:none; stroke-linecap:round; stroke-linejoin:round;}
+  .d-dash{stroke:#d8dee6; stroke-width:1.5; stroke-dasharray:4 4; fill:none;}
+  .d-life{stroke:#d8dee6; stroke-width:1.5; stroke-dasharray:4 5;}
+  .d-cap{fill:#ffffff; stroke:#d8dee6;}
+  .d-band{fill:none; stroke:#0b6b43; stroke-dasharray:6 4;}
+  .d-badge{fill:#f7f8fa; stroke:#d8dee6;}
+  .footer{margin-top:12mm; border-top:1px solid var(--line); padding-top:3mm; font-size:8.5pt; color:var(--muted); display:flex; justify-content:space-between;}
+</style>
+</head>
+<body>
+<div class="doc">
+
+<!-- ================= 封面 ================= -->
+<header class="cover">
+  <div class="cover-top">
+    <div class="eyebrow">Architecture Document</div>
+    <h1>AeroMachiningOS<br>系统架构文档</h1>
+    <div class="sub">航空精密加工制造执行与质量追溯平台</div>
+    <div class="meta">
+      <div><span>文档版本</span><b>V1.0</b></div>
+      <div><span>文档状态</span><b>已评审 / 可交付</b></div>
+      <div><span>编制日期</span><b>2026-11-29</b></div>
+      <div><span>适用规模</span><b>100 人 / 单工厂</b></div>
+      <div><span>技术栈</span><b>Vue3 · NestJS · Prisma</b></div>
+      <div><span>密级</span><b>内部</b></div>
+    </div>
+  </div>
+  <div class="abstract">
+    <b>文档说明：</b>本文描述 AeroMachiningOS 的模块结构、业务逻辑框架、登录与权限设计、数据库模式、接口清单及 100 人规模下的部署要求。
+    内容以当前代码实现为准，覆盖销售、工程、采购、库存、外协、生产、质量、SPC、序列化追溯、发货放行与财务结算的完整闭环。
+  </div>
+  <div class="cover-foot"><span>AeroMachiningOS · Architecture</span><span>内部资料 · 请勿外传</span></div>
+</header>
+
+<!-- ================= 目录 ================= -->
+<nav class="toc">
+  <h2>目录</h2>
+  <div class="toc-grid">
+    <div class="toc-item"><b>01</b><span>文档概览与技术栈</span></div>
+    <div class="toc-item"><b>02</b><span>系统模块结构</span></div>
+    <div class="toc-item"><b>03</b><span>业务逻辑框架与质量门禁</span></div>
+    <div class="toc-item"><b>04</b><span>登录与权限设计（100 人规模）</span></div>
+    <div class="toc-item"><b>05</b><span>数据库模式与核心表结构</span></div>
+    <div class="toc-item"><b>06</b><span>接口清单</span></div>
+    <div class="toc-item"><b>07</b><span>质量与合规映射</span></div>
+    <div class="toc-item"><b>08</b><span>部署、性能与运维</span></div>
+    <div class="toc-item"><b>09</b><span>演进路线</span></div>
+    <div class="toc-item"><b>附</b><span>附录：状态字典</span></div>
+  </div>
+</nav>
+
+<!-- ================= 01 ================= -->
+<section class="section" id="s1">
+  <div class="sec-head"><span class="sec-no">01</span><h1>文档概览与技术栈</h1></div>
+  <p class="lead">AeroMachiningOS 面向航空精密加工场景，以“订单—工程—供应—生产—质量—交付—财务”为主线，把质量门禁和批次/单件追溯嵌入每个业务节点。</p>
+
+  <h2>1.1 目标与范围</h2>
+  <ul>
+    <li><b>业务闭环：</b>RFQ → 报价 → 销售订单 → 工程路线/特性 → MRP → 采购/外协 → 生产 → 检验 → 发货 → 开票/应付。</li>
+    <li><b>质量合规：</b>特殊过程批准（客户/NADCAP）、AS9102 FAI、IQC、SPC/CPK、NCR/MRB、CoC、SCAR、批次与单件追溯。</li>
+    <li><b>部署边界：</b>单工厂、100 人规模、内网为主的单体应用；预留多工厂与外部供应链协同扩展点。</li>
+    <li><b>不在本期范围：</b>多租户 SaaS、复杂排程 APS、车间设备协议直连（OPC-UA）、移动端原生 App。</li>
+  </ul>
+
+  <h2>1.2 技术栈</h2>
+  <table>
+    <thead><tr><th style="width:18%">层次</th><th style="width:30%">技术选型</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>前端</td><td>Vue 3 + TypeScript + Vite + Element Plus</td><td>单页应用，按业务域拆页面；SVG 自绘 SPC 控制图，免额外图表依赖。</td></tr>
+      <tr><td>后端</td><td>NestJS 10 + TypeScript</td><td>模块化单体，21 个业务模块；Guard 统一鉴权，Service 承载业务规则。</td></tr>
+      <tr><td>数据访问</td><td>Prisma ORM</td><td>Schema 驱动；开发 SQLite，生产 PostgreSQL 16。</td></tr>
+      <tr><td>鉴权</td><td>JWT + RBAC</td><td>Access Token 8h，Refresh Token 7d；角色—权限—数据范围三层控制。</td></tr>
+      <tr><td>文件与打印</td><td>本地文件存储 + 浏览器打印</td><td>CoC、FAI、发货单等 PDF 由前端模板打印；后续可接对象存储。</td></tr>
+      <tr><td>部署</td><td>Nginx + Node.js 进程 + PostgreSQL</td><td>单机或双机主备；PM2/systemd 守护，预留 Redis 扩展位。</td></tr>
+    </tbody>
+  </table>
+
+  <h2>1.3 架构原则</h2>
+  <div class="grid2">
+    <div class="kpi"><div class="v">规则在服务端</div><div class="l">判定、门禁、编号、状态流转全部后端计算，前端只展示与提交。</div></div>
+    <div class="kpi"><div class="v">质量门禁前置</div><div class="l">外协发出、工单派工、完工、发货放行均在动作前校验，失败即阻断。</div></div>
+    <div class="kpi"><div class="v">一次录入，全链复用</div><div class="l">批次、炉批、SN、检验结果作为主数据被追溯、SPC、CoC 共用。</div></div>
+    <div class="kpi"><div class="v">可审计、可回溯</div><div class="l">关键动作写 AuditLog；质量记录只追加不物理删除，保留 10 年以上。</div></div>
+  </div>
+
+  <h2>1.4 非功能指标</h2>
+  <table>
+    <thead><tr><th style="width:24%">指标</th><th style="width:20%">目标值</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>注册用户 / 在线并发</td><td>100 人 / 30–50</td><td>办公与车间共用；峰值 API 约 10–20 req/s。</td></tr>
+      <tr><td>接口响应</td><td>P95 &lt; 300 ms</td><td>列表分页 20–50 条；复杂追溯查询 P95 &lt; 800 ms。</td></tr>
+      <tr><td>页面首屏</td><td>&lt; 2 s（内网）</td><td>Vite 构建产物 + 路由懒加载；静态资源强缓存。</td></tr>
+      <tr><td>可用性</td><td>99.5%</td><td>计划维护窗口外；单机故障 2 小时内恢复。</td></tr>
+      <tr><td>数据恢复</td><td>RPO ≤ 15 min / RTO ≤ 2 h</td><td>每日全备 + WAL 归档；备份异机保存。</td></tr>
+      <tr><td>记录保留</td><td>质量记录 ≥ 10 年</td><td>检验、FAI、CoC、NCR、SCAR、发货记录。</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ================= 02 ================= -->
+<section class="section" id="s2">
+  <div class="sec-head"><span class="sec-no">02</span><h1>系统模块结构</h1></div>
+  <p class="lead">系统采用“前端页面域 + 后端业务模块 + 公共平台服务 + 数据层”的四层结构；生产与质量是核心域，质量门禁与追溯作为横切能力被所有业务域复用。</p>
+
+  <div class="figure diagram">
+    <svg viewBox="0 0 720 560" role="img" aria-label="系统分层模块结构图">
+      <defs>
+        <marker id="a1" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L7 4 L1 7 Z" fill="#5b6573"/></marker>
+      </defs>
+      <rect class="d-panel" x="40" y="4" width="640" height="56" rx="8" fill="#ffffff" stroke="#5b6573"/>
+      <text class="d-title" x="360" y="28" text-anchor="middle">Web 客户端 · Vue3 + Element Plus</text>
+      <text class="d-muted" x="360" y="48" text-anchor="middle">销售 / 工程 / 采购 / 生产 / 质量 / 发货 / 财务 / 主数据 工作台</text>
+      <path class="d-arr" d="M360 60 L360 82" marker-end="url(#a1)"/>
+
+      <rect class="d-panel" x="40" y="88" width="640" height="76" rx="10"/>
+      <text class="d-muted" x="56" y="108">前端页面模块</text>
+      <rect class="d-box" x="56" y="118" width="608" height="34" rx="8"/>
+      <text class="d-muted" x="360" y="140" text-anchor="middle">12 个业务页面：询价报价 · 销售订单 · 工程路线 · 采购 · 库存 · 外协 · 生产 · 质量 · 发货 · 财务 · 看板</text>
+      <path class="d-arr" d="M360 164 L360 186" marker-end="url(#a1)"/>
+
+      <rect class="d-panel" x="40" y="192" width="640" height="252" rx="10"/>
+      <text class="d-muted" x="56" y="212">NestJS 后端 · 业务域模块（21 个）</text>
+
+      <rect class="d-box" x="64" y="222" width="176" height="84" rx="8"/>
+      <text class="d-title" x="76" y="248">用户与权限</text>
+      <text class="d-muted" x="76" y="270">Auth · Users · RBAC</text>
+      <text class="d-muted" x="76" y="290">审计日志 AuditLog</text>
+
+      <rect class="d-box" x="272" y="222" width="176" height="84" rx="8"/>
+      <text class="d-title" x="284" y="248">主数据</text>
+      <text class="d-muted" x="284" y="270">客户 · 供应商 · 产品</text>
+      <text class="d-muted" x="284" y="290">物料 · 量具 · 工作中心</text>
+
+      <rect class="d-box" x="480" y="222" width="176" height="84" rx="8"/>
+      <text class="d-title" x="492" y="248">销售与计划</text>
+      <text class="d-muted" x="492" y="270">RFQ · 报价 · 销售订单</text>
+      <text class="d-muted" x="492" y="290">MRP · 生产订单 · 工单</text>
+
+      <rect class="d-box" x="64" y="334" width="176" height="84" rx="8"/>
+      <text class="d-title" x="76" y="360">供应链</text>
+      <text class="d-muted" x="76" y="382">采购 · 收货 · 库存</text>
+      <text class="d-muted" x="76" y="402">外协 · 文件齐套</text>
+
+      <rect class="d-brand-box" x="272" y="334" width="176" height="84" rx="8"/>
+      <text class="d-brand-text" x="284" y="360">生产与质量</text>
+      <text class="d-brand-cap" x="284" y="382" style="font-weight:400">派工 · 报工 · 设备保养</text>
+      <text class="d-brand-cap" x="284" y="402" style="font-weight:400">IQC / FAI / SPC / NCR / 追溯</text>
+
+      <rect class="d-box" x="480" y="334" width="176" height="84" rx="8"/>
+      <text class="d-title" x="492" y="360">交付与财务</text>
+      <text class="d-muted" x="492" y="382">发货 · 放行 · CoC</text>
+      <text class="d-muted" x="492" y="402">应收 · 应付 · 付款</text>
+
+      <path class="d-arr" d="M360 444 L360 466" marker-end="url(#a1)"/>
+      <rect class="d-panel" x="40" y="472" width="640" height="76" rx="10"/>
+      <text class="d-muted" x="56" y="492">数据与平台服务</text>
+      <rect class="d-box" x="56" y="500" width="296" height="36" rx="8"/>
+      <text class="d-muted" x="204" y="523" text-anchor="middle">Prisma ORM · 40+ 模型 · SQLite→PostgreSQL</text>
+      <rect class="d-box" x="368" y="500" width="296" height="36" rx="8"/>
+      <text class="d-muted" x="516" y="523" text-anchor="middle">JWT · RBAC · 质量门禁 · 编号 · 审计</text>
+    </svg>
+    <div class="cap">图 2-1 系统分层模块结构</div>
+  </div>
+
+  <h2>2.2 模块清单</h2>
+  <table>
+    <thead><tr><th style="width:15%">模块</th><th style="width:38%">核心职责</th><th style="width:22%">关键页面</th><th>关键接口前缀</th></tr></thead>
+    <tbody>
+      <tr><td>认证与用户</td><td>登录、JWT 签发校验、用户/角色/权限、密码策略、审计查询。</td><td>登录页、用户与角色</td><td><code>/auth</code> <code>/users</code></td></tr>
+      <tr><td>主数据</td><td>客户、供应商、产品与版本、物料、量具、设备、工作中心、员工。</td><td>主数据各页</td><td><code>/customers</code> <code>/suppliers</code> <code>/products</code> <code>/materials</code></td></tr>
+      <tr><td>工程</td><td>BOM、工艺路线、工序、工程特性（含公差/样本量/量具）、图纸文件、ECN。</td><td>工程管理</td><td><code>/engineering</code></td></tr>
+      <tr><td>销售</td><td>RFQ、报价、销售订单评审与释放、转生产订单。</td><td>销售 / 报价</td><td><code>/rfqs</code> <code>/quotes</code> <code>/sales-orders</code></td></tr>
+      <tr><td>计划 MRP</td><td>BOM 展开、物料需求、采购建议、齐套检查。</td><td>计划 / MRP</td><td><code>/mrp</code></td></tr>
+      <tr><td>采购</td><td>采购订单、明细、提交/审批、收货、应付生成。</td><td>采购管理</td><td><code>/procurement</code></td></tr>
+      <tr><td>库存</td><td>批次入库、发放、退料、盘点、库存流水、CoC 校验。</td><td>库存管理</td><td><code>/inventory</code></td></tr>
+      <tr><td>外协</td><td>外协发出/回厂、数量平衡、文件齐套、回厂检验、供应商批准门禁。</td><td>外协管理</td><td><code>/outsourcing</code></td></tr>
+      <tr><td>生产</td><td>生产订单、工单派工/开工/暂停/挂起/完工/报废、批次消耗、报工、设备绑定。</td><td>生产管理</td><td><code>/production</code></td></tr>
+      <tr><td>质量检验</td><td>检验单、结构化特性判定、IQC、FAI、NCR/MRB、让步/返工。</td><td>质量管理</td><td><code>/quality</code></td></tr>
+      <tr><td>SPC</td><td>Cp/Cpk、Pp/Ppk、X̄/R 控制图、趋势与告警。</td><td>质量 → SPC 页签</td><td><code>/quality/spc</code></td></tr>
+      <tr><td>CoC / 假冒件</td><td>合格证明登记与校验、可疑件报告与隔离。</td><td>质量管理 → CoC</td><td><code>/quality/coc</code></td></tr>
+      <tr><td>追溯</td><td>批次/炉批/工单/订单/单件 SN 全链追溯。</td><td>质量 → 批次追溯</td><td><code>/traceability</code></td></tr>
+      <tr><td>发货</td><td>发货单、明细、文件、放行检查、CoC、发运/签收。</td><td>发货管理</td><td><code>/shipment</code></td></tr>
+      <tr><td>财务</td><td>应收发票、收款、应付/付款、财务报表。</td><td>财务管理</td><td><code>/finance</code></td></tr>
+      <tr><td>设备/量具</td><td>保养计划与记录、校准到期、量具状态门禁。</td><td>设备 / 量具</td><td><code>/equipment</code> <code>/gauges</code></td></tr>
+      <tr><td>看板</td><td>销售、生产、质量、库存、活动流总览。</td><td>首页看板</td><td><code>/dashboard</code></td></tr>
+      <tr><td>公共平台</td><td>编号规则、质量门禁、审计日志、错误与权限守卫。</td><td>—</td><td>Service 内部复用</td></tr>
+    </tbody>
+  </table>
+
+  <h2>2.3 模块依赖规则</h2>
+  <ul>
+    <li>主数据只被业务模块引用，不反向依赖业务模块；业务模块之间通过 Service 接口协作，禁止跨模块直接操作对方表。</li>
+    <li>质量门禁、编号、审计作为公共服务下沉到 <code>common/services</code>，供生产、外协、发货、供应商模块调用。</li>
+    <li>追溯模块只读聚合各域数据，不写业务表；SPC 只读检验特性结果。</li>
+    <li>所有对外接口统一挂在 <code>/api</code> 下，由 JWT Guard + Permissions Guard 双重保护。</li>
+  </ul>
+</section>
+
+<!-- ================= 03 ================= -->
+<section class="section" id="s3">
+  <div class="sec-head"><span class="sec-no">03</span><h1>业务逻辑框架与质量门禁</h1></div>
+  <p class="lead">主价值链由五个阶段构成，五道质量门禁分别卡在阶段交界处；门禁失败时后端直接拒绝动作，而不是仅做提示。</p>
+
+  <div class="figure diagram">
+    <svg viewBox="0 0 720 330" role="img" aria-label="业务主价值链与质量门禁框架图">
+      <defs>
+        <marker id="a2" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L7 4 L1 7 Z" fill="#0b6b43"/></marker>
+      </defs>
+      <rect class="d-box" x="40" y="64" width="102" height="76" rx="8"/>
+      <text class="d-title" x="91" y="90" text-anchor="middle">接单与工程</text>
+      <text class="d-muted" x="91" y="112" text-anchor="middle">报价 · 订单 · 路线</text>
+
+      <rect class="d-box" x="174" y="64" width="102" height="76" rx="8"/>
+      <text class="d-title" x="225" y="90" text-anchor="middle">计划与供应</text>
+      <text class="d-muted" x="225" y="112" text-anchor="middle">MRP · 采购 · 外协</text>
+
+      <rect class="d-box" x="308" y="64" width="102" height="76" rx="8"/>
+      <text class="d-title" x="359" y="90" text-anchor="middle">生产执行</text>
+      <text class="d-muted" x="359" y="112" text-anchor="middle">派工 · 报工 · 批次</text>
+
+      <rect class="d-box" x="442" y="64" width="102" height="76" rx="8"/>
+      <text class="d-title" x="493" y="90" text-anchor="middle">质量与追溯</text>
+      <text class="d-muted" x="493" y="112" text-anchor="middle">检验 · SPC · NCR</text>
+
+      <rect class="d-box" x="576" y="64" width="102" height="76" rx="8"/>
+      <text class="d-title" x="627" y="90" text-anchor="middle">放行与财务</text>
+      <text class="d-muted" x="627" y="112" text-anchor="middle">放行 · CoC · 发票</text>
+
+      <path class="d-arr-brand" d="M142 102 L168 102" marker-end="url(#a2)"/>
+      <path class="d-arr-brand" d="M276 102 L302 102" marker-end="url(#a2)"/>
+      <path class="d-arr-brand" d="M410 102 L436 102" marker-end="url(#a2)"/>
+      <path class="d-arr-brand" d="M544 102 L570 102" marker-end="url(#a2)"/>
+
+      <rect class="d-band" x="40" y="196" width="640" height="112" rx="12"/>
+      <text class="d-brand-cap" x="56" y="218">质量门禁 · 自动阻断（贯穿全链）</text>
+
+      <rect class="d-box" x="40" y="234" width="102" height="52" rx="8"/>
+      <text class="d-muted" x="91" y="256" text-anchor="middle">特性 / FAI</text>
+      <text class="d-muted" x="91" y="274" text-anchor="middle">实测齐套</text>
+
+      <rect class="d-box" x="174" y="234" width="102" height="52" rx="8"/>
+      <text class="d-muted" x="225" y="256" text-anchor="middle">ASL / 过程</text>
+      <text class="d-muted" x="225" y="274" text-anchor="middle">批准有效</text>
+
+      <rect class="d-box" x="308" y="234" width="102" height="52" rx="8"/>
+      <text class="d-muted" x="359" y="256" text-anchor="middle">关键特性</text>
+      <text class="d-muted" x="359" y="274" text-anchor="middle">回厂检验</text>
+
+      <rect class="d-box" x="442" y="234" width="102" height="52" rx="8"/>
+      <text class="d-muted" x="493" y="256" text-anchor="middle">MRB / SPC</text>
+      <text class="d-muted" x="493" y="274" text-anchor="middle">SN 追溯</text>
+
+      <rect class="d-box" x="576" y="234" width="102" height="52" rx="8"/>
+      <text class="d-muted" x="627" y="256" text-anchor="middle">CoC / 发货</text>
+      <text class="d-muted" x="627" y="274" text-anchor="middle">放行校验</text>
+
+      <path class="d-dash" d="M91 140 L91 196"/>
+      <path class="d-dash" d="M225 140 L225 196"/>
+      <path class="d-dash" d="M359 140 L359 196"/>
+      <path class="d-dash" d="M493 140 L493 196"/>
+      <path class="d-dash" d="M627 140 L627 196"/>
+    </svg>
+    <div class="cap">图 3-1 业务主价值链与五道质量门禁</div>
+  </div>
+
+  <h2>3.2 阶段输入与输出</h2>
+  <table>
+    <thead><tr><th style="width:14%">阶段</th><th style="width:22%">输入</th><th style="width:32%">系统动作</th><th style="width:18%">输出</th><th>门禁</th></tr></thead>
+    <tbody>
+      <tr><td>接单与工程</td><td>客户询价、图纸、规范</td><td>建 RFQ、评审、报价、转销售订单；建产品版本、路线、工序与特性</td><td>已释放销售订单、受控工艺</td><td>特性/FAI 齐套</td></tr>
+      <tr><td>计划与供应</td><td>销售订单、BOM、库存</td><td>MRP 展开、采购建议、采购下单、外协发出、批次入库/IQC</td><td>齐套物料、外协回厂</td><td>ASL/特殊过程批准</td></tr>
+      <tr><td>生产执行</td><td>生产订单、工单、批次</td><td>派工、开工、批次消耗、报工、设备绑定、异常挂起</td><td>合格完工、单件 SN</td><td>关键特性/回厂检验</td></tr>
+      <tr><td>质量与追溯</td><td>检验任务、实测读数</td><td>特性判定、NCR/MRB、SPC 监控、批次/SN 追溯</td><td>合格记录、处置结论</td><td>MRB/SPC/SN</td></tr>
+      <tr><td>放行与财务</td><td>发货单、CoC、发票</td><td>放行检查、CoC 校验、发运签收、开票收款、应付付款</td><td>已签收、已回款</td><td>CoC/发货放行</td></tr>
+    </tbody>
+  </table>
+
+  <h2>3.3 质量门禁清单</h2>
+  <table>
+    <thead><tr><th style="width:16%">门禁</th><th style="width:22%">触发动作</th><th style="width:40%">阻断条件</th><th>后端服务</th></tr></thead>
+    <tbody>
+      <tr><td>特性/FAI 齐套</td><td>检验单提交、首件批准</td><td>关键/重要特性未覆盖、实测值缺失、样本量不符、读数超差未处置</td><td>QualityService / FaiService</td></tr>
+      <tr><td>ASL / 特殊过程</td><td>外协创建、发出、工序发布</td><td>供应商未批准、批准过期、再确认逾期、范围不覆盖过程类型、客户/NADCAP 来源不符</td><td>SupplierApprovalService</td></tr>
+      <tr><td>关键特性/回厂检验</td><td>工单完工、外协回厂</td><td>关键工序未检验、外协回厂未检验、检验不合格未 MRB 处置</td><td>QualityGateService / OutsourcingService</td></tr>
+      <tr><td>MRB/SPC/SN</td><td>NCR 处置、完工、追溯查询</td><td>让步/返修缺理由、MRB 未批准、SPC 能力不足未评估、SN 重复或缺绑</td><td>QualityService / SpcService</td></tr>
+      <tr><td>CoC/发货放行</td><td>发货单放行、发运</td><td>CoC 缺失或未校验、文件不齐、未放行即发运、SN 未绑定</td><td>ShipmentService / CocService</td></tr>
+    </tbody>
+  </table>
+
+  <h2>3.4 关键状态机</h2>
+  <table>
+    <thead><tr><th style="width:18%">对象</th><th>状态流转</th></tr></thead>
+    <tbody>
+      <tr><td>销售订单</td><td>PENDING → REVIEWING → RELEASED → IN_PRODUCTION → COMPLETED → CLOSED；异常可 CANCELLED</td></tr>
+      <tr><td>生产订单</td><td>CREATED → RELEASED → IN_PROGRESS → COMPLETED；异常 HOLD / CANCELLED</td></tr>
+      <tr><td>工单</td><td>PENDING → DISPATCHED → IN_PROGRESS → COMPLETED；支持 PAUSED / ON_HOLD / SCRAPPED / CANCELLED</td></tr>
+      <tr><td>外协单</td><td>PENDING → SENT → RETURNED → INSPECTED；不合格转 NCR/MRB</td></tr>
+      <tr><td>NCR</td><td>OPEN → IN_REVIEW → DISPOSITIONED → CLOSED；处置含返工/返修/让步/报废/退供应商</td></tr>
+      <tr><td>SCAR</td><td>OPEN → SUBMITTED → VERIFIED → CLOSED；提交需根因+纠正，验证需有效性结论</td></tr>
+      <tr><td>发货单</td><td>PREPARING → READY → SHIPPED → SIGNED；放行 releaseStatus=PENDING/RELEASED/REJECTED</td></tr>
+      <tr><td>单件 SN</td><td>IN_PROCESS → COMPLETED → SHIPPED；异常 SCRAPPED</td></tr>
+    </tbody>
+  </table>
+
+  <div class="callout"><b>设计要点：</b>门禁判断全部集中在后端 Service，前端只负责收集数据与展示阻断原因；同一规则同时用于创建、发出、派工、完工与发货，避免“页面绕过”。</div>
+</section>
+
+<!-- ================= 04 ================= -->
+<section class="section" id="s4">
+  <div class="sec-head"><span class="sec-no">04</span><h1>登录与权限设计（100 人规模）</h1></div>
+  <p class="lead">100 人规模不需要微服务或独立认证中心。单体 NestJS + JWT + RBAC 即可满足，重点是把角色、权限点与数据范围设计清楚。</p>
+
+  <div class="figure diagram">
+    <svg viewBox="0 0 720 500" role="img" aria-label="登录与 RBAC 权限校验时序图">
+      <defs>
+        <marker id="a3" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L7 4 L1 7 Z" fill="#5b6573"/></marker>
+        <marker id="a3b" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M1 1 L7 4 L1 7 Z" fill="#0b6b43"/></marker>
+      </defs>
+
+      <rect class="d-box" x="32" y="10" width="96" height="40" rx="8"/>
+      <text class="d-muted" x="80" y="35" text-anchor="middle" style="fill:#1f2328;font-weight:600">Web 客户端</text>
+      <rect class="d-brand-box" x="182" y="10" width="96" height="40" rx="8"/>
+      <text class="d-brand-cap" x="230" y="35" text-anchor="middle" style="font-size:12px">认证服务</text>
+      <rect class="d-box" x="332" y="10" width="96" height="40" rx="8"/>
+      <text class="d-muted" x="380" y="35" text-anchor="middle" style="fill:#1f2328;font-weight:600">RBAC 权限</text>
+      <rect class="d-box" x="482" y="10" width="96" height="40" rx="8"/>
+      <text class="d-muted" x="530" y="35" text-anchor="middle" style="fill:#1f2328;font-weight:600">业务模块</text>
+      <rect class="d-box" x="612" y="10" width="96" height="40" rx="8"/>
+      <text class="d-muted" x="660" y="35" text-anchor="middle" style="fill:#1f2328;font-weight:600">审计日志</text>
+
+      <path class="d-life" d="M80 50 L80 468"/>
+      <path class="d-life" d="M230 50 L230 468"/>
+      <path class="d-life" d="M380 50 L380 468"/>
+      <path class="d-life" d="M530 50 L530 468"/>
+      <path class="d-life" d="M660 50 L660 468"/>
+
+      <path class="d-arr" d="M80 104 L224 104" marker-end="url(#a3)"/>
+      <rect class="d-cap" x="119" y="70" width="72" height="22" rx="6"/>
+      <text class="d-muted" x="155" y="85" text-anchor="middle">工号 + 密码</text>
+
+      <path class="d-arr" d="M230 160 L374 160" marker-end="url(#a3)"/>
+      <rect class="d-cap" x="262" y="126" width="86" height="22" rx="6"/>
+      <text class="d-muted" x="305" y="141" text-anchor="middle">账号状态 / 锁定</text>
+
+      <path class="d-arr" d="M380 216 L236 216" marker-end="url(#a3)" stroke-dasharray="5 4"/>
+      <rect class="d-cap" x="266" y="182" width="78" height="22" rx="6"/>
+      <text class="d-muted" x="305" y="197" text-anchor="middle">角色 + 权限集</text>
+
+      <path class="d-arr-brand" d="M230 272 L86 272" marker-end="url(#a3b)" stroke-dasharray="5 4"/>
+      <rect class="d-cap" x="77" y="238" width="156" height="22" rx="6"/>
+      <text class="d-muted" x="155" y="253" text-anchor="middle">JWT 8h + Refresh 7d</text>
+
+      <path class="d-arr" d="M80 328 L524 328" marker-end="url(#a3)"/>
+      <rect class="d-cap" x="223" y="294" width="164" height="22" rx="6"/>
+      <text class="d-muted" x="305" y="309" text-anchor="middle">Bearer Token 调用 API</text>
+
+      <path class="d-arr" d="M530 384 L386 384" marker-end="url(#a3)"/>
+      <rect class="d-cap" x="398" y="350" width="114" height="22" rx="6"/>
+      <text class="d-muted" x="455" y="365" text-anchor="middle">RBAC + 数据范围</text>
+
+      <path class="d-arr" d="M530 440 L654 440" marker-end="url(#a3)"/>
+      <rect class="d-cap" x="562" y="406" width="66" height="22" rx="6"/>
+      <text class="d-muted" x="595" y="421" text-anchor="middle">关键操作审计</text>
+    </svg>
+    <div class="cap">图 4-1 登录、令牌签发与权限校验链路</div>
+  </div>
+
+  <h2>4.2 100 人规模登录设计</h2>
+  <table>
+    <thead><tr><th style="width:18%">设计项</th><th style="width:38%">方案</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>账号体系</td><td>工号/用户名 + 密码</td><td>由管理员创建，禁用离职账号；不开放自注册。</td></tr>
+      <tr><td>密码存储</td><td>bcrypt（cost 10–12）</td><td>禁止明文与可逆加密；重置后强制修改。</td></tr>
+      <tr><td>登录保护</td><td>连续 5 次失败锁定 15 分钟</td><td>按账号 + IP 计数；管理员可手工解锁。</td></tr>
+      <tr><td>验证码</td><td>登录页图形验证码（可选开启）</td><td>内网可关闭；外网暴露时强制开启。</td></tr>
+      <tr><td>Access Token</td><td>JWT，有效期 8 小时</td><td>携带 userId、roles、permissions 摘要；前端内存/会话存储。</td></tr>
+      <tr><td>Refresh Token</td><td>7 天，滑动续期</td><td>仅存 HttpOnly Cookie 或安全存储；可服务端吊销。</td></tr>
+      <tr><td>角色模型</td><td>8 类角色 + 权限点</td><td>管理员、销售、工程、采购、生产、质量、仓库、财务；按需叠加只读角色。</td></tr>
+      <tr><td>接口鉴权</td><td>JwtAuthGuard + PermissionsGuard</td><td>路由声明所需权限码；无权限返回 403，未登录返回 401。</td></tr>
+      <tr><td>数据范围</td><td>全部 / 本部门 / 本人</td><td>在 Service 查询层拼接范围条件，避免仅靠前端隐藏。</td></tr>
+      <tr><td>审计</td><td>登录、审批、放行、删除等写 AuditLog</td><td>记录 userId、动作、对象、前后值、IP、时间。</td></tr>
+      <tr><td>会话并发</td><td>允许 1–3 个终端</td><td>超出可踢出最早会话；车间共用终端采用快速切换账号。</td></tr>
+    </tbody>
+  </table>
+
+  <h2>4.3 角色权限矩阵</h2>
+  <p class="muted">● 完整操作　◐ 查看/受限操作　— 无权限</p>
+  <table class="center">
+    <thead><tr><th style="text-align:left">角色</th><th>主数据</th><th>销售</th><th>工程</th><th>采购</th><th>库存</th><th>生产</th><th>质量</th><th>发货</th><th>财务</th><th>系统</th></tr></thead>
+    <tbody>
+      <tr><td style="text-align:left">系统管理员</td><td>●</td><td>●</td><td>●</td><td>●</td><td>●</td><td>●</td><td>●</td><td>●</td><td>●</td><td>●</td></tr>
+      <tr><td style="text-align:left">销售</td><td>◐</td><td>●</td><td>◐</td><td>—</td><td>◐</td><td>◐</td><td>—</td><td>◐</td><td>◐</td><td>—</td></tr>
+      <tr><td style="text-align:left">工程</td><td>◐</td><td>◐</td><td>●</td><td>—</td><td>—</td><td>◐</td><td>◐</td><td>—</td><td>—</td><td>—</td></tr>
+      <tr><td style="text-align:left">采购</td><td>◐</td><td>—</td><td>◐</td><td>●</td><td>◐</td><td>—</td><td>◐</td><td>—</td><td>◐</td><td>—</td></tr>
+      <tr><td style="text-align:left">生产</td><td>◐</td><td>—</td><td>◐</td><td>—</td><td>◐</td><td>●</td><td>◐</td><td>◐</td><td>—</td><td>—</td></tr>
+      <tr><td style="text-align:left">质量</td><td>◐</td><td>—</td><td>◐</td><td>◐</td><td>◐</td><td>◐</td><td>●</td><td>◐</td><td>—</td><td>—</td></tr>
+      <tr><td style="text-align:left">仓库</td><td>◐</td><td>—</td><td>—</td><td>◐</td><td>●</td><td>◐</td><td>◐</td><td>●</td><td>—</td><td>—</td></tr>
+      <tr><td style="text-align:left">财务</td><td>◐</td><td>◐</td><td>—</td><td>◐</td><td>—</td><td>—</td><td>—</td><td>◐</td><td>●</td><td>—</td></tr>
+    </tbody>
+  </table>
+
+  <h2>4.4 100 人部署拓扑</h2>
+  <div class="topo">
+    <div class="n"><b>用户终端</b>办公 PC / 车间终端<br>30–50 并发</div>
+    <div class="n"><b>Nginx</b>HTTPS、静态资源<br>反向代理 / 限流</div>
+    <div class="n hot"><b>NestJS</b>2–4 个 Node 进程<br>PM2 / systemd</div>
+    <div class="n"><b>PostgreSQL 16</b>主库 + 每日备份<br>连接池 20–30</div>
+    <div class="n"><b>文件与备份</b>CoC/FAI 文件<br>异机 / 对象存储</div>
+  </div>
+  <table>
+    <thead><tr><th style="width:22%">资源</th><th style="width:26%">建议配置</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>应用服务器</td><td>8 核 / 16 GB / 200 GB SSD</td><td>可与数据库合并；若分离，应用 4C8G 起。</td></tr>
+      <tr><td>数据库服务器</td><td>4 核 / 8 GB / 500 GB SSD</td><td>RAID 1/10；WAL 与数据分盘更佳。</td></tr>
+      <tr><td>备份</td><td>每日全备 + 每小时 WAL/增量</td><td>保留 30 天；每月归档一份到异机。</td></tr>
+      <tr><td>监控</td><td>接口 P95、错误率、慢查询、磁盘、备份结果</td><td>Prometheus + Grafana 或云监控；关键告警到企业微信。</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ================= 05 ================= -->
+<section class="section" id="s5">
+  <div class="sec-head"><span class="sec-no">05</span><h1>数据库模式与核心表结构</h1></div>
+  <p class="lead">数据模型按 6 个域组织，共 40+ 模型。开发环境使用 SQLite 便于演示，100 人生产环境建议 PostgreSQL 16，并保持 Prisma Schema 不变。</p>
+
+  <div class="figure diagram">
+    <svg viewBox="0 0 720 420" role="img" aria-label="数据库域模型与完整性约束图">
+      <rect class="d-panel" x="40" y="6" width="640" height="44" rx="8" fill="#f7f8fa" stroke="#d8dee6" stroke-dasharray="none"/>
+      <text class="d-title" x="360" y="34" text-anchor="middle">Prisma ORM · 开发 SQLite / 生产 PostgreSQL</text>
+
+      <rect class="d-box" x="40" y="72" width="190" height="104" rx="8"/>
+      <circle class="d-badge" cx="60" cy="94" r="10"/>
+      <text class="d-mono" x="60" y="98" text-anchor="middle">01</text>
+      <text class="d-title" x="78" y="99">组织与权限</text>
+      <text class="d-mono" x="52" y="130">User · Role · Permission</text>
+      <text class="d-mono" x="52" y="150">AuditLog · UserRole</text>
+
+      <rect class="d-box" x="265" y="72" width="190" height="104" rx="8"/>
+      <circle class="d-badge" cx="285" cy="94" r="10"/>
+      <text class="d-mono" x="285" y="98" text-anchor="middle">02</text>
+      <text class="d-title" x="303" y="99">主数据</text>
+      <text class="d-mono" x="277" y="130">Customer · Supplier</text>
+      <text class="d-mono" x="277" y="150">Product · Material</text>
+      <text class="d-mono" x="277" y="168">Gauge · WorkCenter</text>
+
+      <rect class="d-box" x="490" y="72" width="190" height="104" rx="8"/>
+      <circle class="d-badge" cx="510" cy="94" r="10"/>
+      <text class="d-mono" x="510" y="98" text-anchor="middle">03</text>
+      <text class="d-title" x="528" y="99">销售与计划</text>
+      <text class="d-mono" x="502" y="130">Rfq · Quote · Order</text>
+      <text class="d-mono" x="502" y="150">ProductionOrder</text>
+      <text class="d-mono" x="502" y="168">WorkOrder · MRP</text>
+
+      <rect class="d-box" x="40" y="204" width="190" height="104" rx="8"/>
+      <circle class="d-badge" cx="60" cy="226" r="10"/>
+      <text class="d-mono" x="60" y="230" text-anchor="middle">04</text>
+      <text class="d-title" x="78" y="231">供应链</text>
+      <text class="d-mono" x="52" y="262">PurchaseOrder</text>
+      <text class="d-mono" x="52" y="282">MaterialLot</text>
+      <text class="d-mono" x="52" y="300">OutsourcingOrder</text>
+
+      <rect class="d-brand-box" x="265" y="204" width="190" height="104" rx="8"/>
+      <circle class="d-badge" cx="285" cy="226" r="10"/>
+      <text class="d-mono" x="285" y="230" text-anchor="middle">05</text>
+      <text class="d-brand-text" x="303" y="231">生产与质量</text>
+      <text class="d-brand-cap" x="277" y="262" style="font-weight:400">InspectionRecord</text>
+      <text class="d-brand-cap" x="277" y="282" style="font-weight:400">Ncr · Fai · Scar</text>
+      <text class="d-brand-cap" x="277" y="300" style="font-weight:400">ProductUnit · SPC</text>
+
+      <rect class="d-box" x="490" y="204" width="190" height="104" rx="8"/>
+      <circle class="d-badge" cx="510" cy="226" r="10"/>
+      <text class="d-mono" x="510" y="230" text-anchor="middle">06</text>
+      <text class="d-title" x="528" y="231">交付与财务</text>
+      <text class="d-mono" x="502" y="262">Shipment</text>
+      <text class="d-mono" x="502" y="282">ShipmentItem</text>
+      <text class="d-mono" x="502" y="300">Invoice · Payable</text>
+
+      <rect class="d-band" x="40" y="330" width="640" height="74" rx="12"/>
+      <text class="d-brand-cap" x="56" y="350">数据完整性约束（关键要求）</text>
+      <rect class="d-box" x="52" y="358" width="140" height="36" rx="8"/>
+      <text class="d-muted" x="122" y="381" text-anchor="middle">唯一键：单号 / SN / 炉批</text>
+      <rect class="d-box" x="210" y="358" width="140" height="36" rx="8"/>
+      <text class="d-muted" x="280" y="381" text-anchor="middle">外键关系 + 索引</text>
+      <rect class="d-box" x="368" y="358" width="140" height="36" rx="8"/>
+      <text class="d-muted" x="438" y="381" text-anchor="middle">事务：释放/收货/发货</text>
+      <rect class="d-box" x="526" y="358" width="140" height="36" rx="8"/>
+      <text class="d-muted" x="596" y="381" text-anchor="middle">审计日志 + 软删除</text>
+    </svg>
+    <div class="cap">图 5-1 数据库域模型与完整性约束</div>
+  </div>
+
+  <h2>5.2 数据域清单</h2>
+  <table>
+    <thead><tr><th style="width:18%">数据域</th><th style="width:44%">核心模型</th><th>主要关系</th></tr></thead>
+    <tbody>
+      <tr><td>组织与权限</td><td>User、Role、Permission、UserRole、RolePermission、AuditLog</td><td>用户多对多角色；角色多对多权限；审计指向用户</td></tr>
+      <tr><td>主数据</td><td>Customer、Supplier、Product、ProductRevision、Material、Gauge、Equipment、WorkCenter、Employee</td><td>产品含版本；物料含批次；量具/设备/工作中心被工单引用</td></tr>
+      <tr><td>销售与计划</td><td>Rfq、Quote、SalesOrder、ProductionOrder、WorkOrder</td><td>报价转订单；订单生成生产订单；生产订单拆工单</td></tr>
+      <tr><td>供应链</td><td>PurchaseOrder、PurchaseOrderItem、MaterialLot、MaterialCertificate、OutsourcingOrder</td><td>采购收货生成批次；外协关联工单与供应商</td></tr>
+      <tr><td>生产与质量</td><td>WorkOrder、WorkOrderLotConsumption、InspectionRecord、InspectionCharacteristicResult、Nonconformance、FaiReport、Scar、ProductUnit、ProductCharacteristic</td><td>工单消耗批次；检验单含特性结果；NCR 关联检验；SN 关联工单/发货明细</td></tr>
+      <tr><td>交付与财务</td><td>Shipment、ShipmentItem、ShipmentDocument、Invoice、Payable、Payment</td><td>发货单含明细与文件；订单开票；采购生成应付</td></tr>
+    </tbody>
+  </table>
+
+  <h2>5.3 核心表结构明细</h2>
+
+  <h3>5.3.1 User（用户）</h3>
+  <table>
+    <thead><tr><th style="width:22%">字段</th><th style="width:16%">类型</th><th style="width:24%">约束/默认</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><code>id</code></td><td>String</td><td>PK，uuid</td><td>用户主键</td></tr>
+      <tr><td><code>username</code></td><td>String</td><td>UNIQUE，必填</td><td>登录账号（建议用工号）</td></tr>
+      <tr><td><code>passwordHash</code></td><td>String</td><td>必填</td><td>bcrypt 密码哈希</td></tr>
+      <tr><td><code>displayName</code></td><td>String</td><td>必填</td><td>姓名</td></tr>
+      <tr><td><code>email</code> / <code>phone</code></td><td>String?</td><td>可空</td><td>联系方式</td></tr>
+      <tr><td><code>status</code></td><td>String</td><td>默认 ACTIVE</td><td>ACTIVE / LOCKED / DISABLED</td></tr>
+      <tr><td><code>roles</code></td><td>UserRole[]</td><td>关系</td><td>用户角色绑定</td></tr>
+    </tbody>
+  </table>
+
+  <h3>5.3.2 Role / Permission / 关联表</h3>
+  <table>
+    <thead><tr><th style="width:22%">表 / 字段</th><th style="width:18%">类型</th><th style="width:24%">约束</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>Role.code</td><td>String</td><td>UNIQUE</td><td>角色编码，如 ADMIN / QUALITY</td></tr>
+      <tr><td>Role.name / description</td><td>String</td><td>name 必填</td><td>角色名称与说明</td></tr>
+      <tr><td>Permission.code</td><td>String</td><td>UNIQUE</td><td>权限码，如 quality.inspection.approve</td></tr>
+      <tr><td>Permission.module</td><td>String</td><td>必填</td><td>所属模块，用于分组展示</td></tr>
+      <tr><td>UserRole</td><td>复合主键</td><td>(userId, roleId)</td><td>用户—角色多对多</td></tr>
+      <tr><td>RolePermission</td><td>复合主键</td><td>(roleId, permissionId)</td><td>角色—权限多对多</td></tr>
+    </tbody>
+  </table>
+
+  <h3>5.3.3 SupplierApproval（供应商批准 / 特殊过程）</h3>
+  <table>
+    <thead><tr><th style="width:24%">字段</th><th style="width:14%">类型</th><th style="width:26%">约束/默认</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><code>supplierId</code></td><td>String</td><td>FK → Supplier</td><td>供应商</td></tr>
+      <tr><td><code>approvalType</code></td><td>String</td><td>默认 ASL</td><td>ASL / PROCESS / CUSTOMER</td></tr>
+      <tr><td><code>scope</code></td><td>String</td><td>必填</td><td>批准范围（过程/材料/产品）</td></tr>
+      <tr><td><code>approvalSource</code></td><td>String</td><td>默认 INTERNAL</td><td>NADCAP / CUSTOMER / INTERNAL</td></tr>
+      <tr><td><code>customerName</code></td><td>String?</td><td>可空</td><td>客户批准时的客户名称</td></tr>
+      <tr><td><code>certificateNo</code> / <code>approvalBody</code></td><td>String?</td><td>可空</td><td>证书编号 / 批准机构</td></tr>
+      <tr><td><code>validFrom</code> / <code>validUntil</code></td><td>DateTime?</td><td>可空</td><td>证书有效期</td></tr>
+      <tr><td><code>requalificationCycleDays</code></td><td>Int?</td><td>可空</td><td>再确认周期（天）</td></tr>
+      <tr><td><code>lastRequalifiedAt</code> / <code>nextRequalificationAt</code></td><td>DateTime?</td><td>可空</td><td>上次/下次再确认</td></tr>
+      <tr><td><code>status</code></td><td>String</td><td>默认 ACTIVE</td><td>ACTIVE / SUSPENDED / REVOKED / EXPIRED</td></tr>
+    </tbody>
+  </table>
+
+  <h3>5.3.4 Scar（供应商纠正措施）</h3>
+  <table>
+    <thead><tr><th style="width:24%">字段</th><th style="width:14%">类型</th><th style="width:26%">约束/默认</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><code>scarNo</code></td><td>String</td><td>UNIQUE</td><td>SCAR-YYYYMMDD-###</td></tr>
+      <tr><td><code>supplierId</code></td><td>String</td><td>FK → Supplier</td><td>责任供应商</td></tr>
+      <tr><td><code>sourceType</code> / <code>sourceRef</code></td><td>String / String?</td><td>默认 IQC</td><td>来源：IQC/OUTSOURCING/NCR/AUDIT/OTHER</td></tr>
+      <tr><td><code>title</code> / <code>description</code></td><td>String</td><td>必填</td><td>问题标题与描述</td></tr>
+      <tr><td><code>severity</code></td><td>String</td><td>默认 MAJOR</td><td>MINOR / MAJOR / CRITICAL</td></tr>
+      <tr><td><code>containment</code></td><td>String?</td><td>可空</td><td>遏制措施</td></tr>
+      <tr><td><code>rootCause</code> / <code>correctiveAction</code> / <code>preventiveAction</code></td><td>String?</td><td>提交时必填前两项</td><td>根因、纠正、预防</td></tr>
+      <tr><td><code>dueDate</code></td><td>DateTime?</td><td>可空</td><td>要求完成日期</td></tr>
+      <tr><td><code>status</code></td><td>String</td><td>默认 OPEN</td><td>OPEN / SUBMITTED / VERIFIED / CLOSED</td></tr>
+      <tr><td><code>issuedAt/By</code>、<code>submittedAt</code>、<code>verifiedAt/By</code>、<code>closedAt</code></td><td>DateTime?/String?</td><td>可空</td><td>各阶段时间与责任人</td></tr>
+      <tr><td><code>effectiveness</code></td><td>String?</td><td>验证时必填</td><td>EFFECTIVE / NOT_EFFECTIVE / PENDING</td></tr>
+    </tbody>
+  </table>
+
+  <h3>5.3.5 ProductCharacteristic（工程特性）</h3>
+  <table>
+    <thead><tr><th style="width:24%">字段</th><th style="width:14%">类型</th><th style="width:26%">约束/默认</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><code>productRevisionId</code></td><td>String</td><td>FK → ProductRevision</td><td>所属产品版本</td></tr>
+      <tr><td><code>characteristicNo</code></td><td>String</td><td>版本内唯一（业务约束）</td><td>特性编号，如 KC-01</td></tr>
+      <tr><td><code>name</code> / <code>requirement</code></td><td>String</td><td>必填</td><td>特性名称与规范要求</td></tr>
+      <tr><td><code>type</code> / <code>category</code></td><td>String</td><td>默认 PRODUCT / GENERAL</td><td>产品/过程；关键/重要/一般</td></tr>
+      <tr><td><code>dataType</code></td><td>String</td><td>默认 VARIABLE</td><td>VARIABLE（计量）/ ATTRIBUTE（计数）</td></tr>
+      <tr><td><code>nominalValue</code>、<code>upperLimit</code>、<code>lowerLimit</code>、<code>unit</code></td><td>Float? / String?</td><td>可空</td><td>名义值与上下公差，用于自动判定与 SPC</td></tr>
+      <tr><td><code>sampleSize</code></td><td>Int?</td><td>可空</td><td>要求样本量</td></tr>
+      <tr><td><code>gaugeId</code> / <code>operationNo</code></td><td>String?</td><td>可空</td><td>默认量具与适用工序</td></tr>
+      <tr><td><code>status</code></td><td>String</td><td>默认 ACTIVE</td><td>ACTIVE / OBSOLETE</td></tr>
+    </tbody>
+  </table>
+
+  <h3>5.3.6 ProductUnit（单件序列号）</h3>
+  <table>
+    <thead><tr><th style="width:24%">字段</th><th style="width:14%">类型</th><th style="width:26%">约束/默认</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><code>serialNo</code></td><td>String</td><td>UNIQUE</td><td>SN-产品编码-YYYYMMDD-####</td></tr>
+      <tr><td><code>productId</code></td><td>String</td><td>FK → Product</td><td>产品</td></tr>
+      <tr><td><code>workOrderId</code></td><td>String?</td><td>FK → WorkOrder</td><td>最终完工工单</td></tr>
+      <tr><td><code>productionOrderId</code> / <code>salesOrderId</code></td><td>String?</td><td>可空</td><td>生产订单 / 销售订单</td></tr>
+      <tr><td><code>materialLotId</code></td><td>String?</td><td>可空</td><td>主要材料批次</td></tr>
+      <tr><td><code>status</code></td><td>String</td><td>默认 IN_PROCESS</td><td>IN_PROCESS / COMPLETED / SHIPPED / SCRAPPED</td></tr>
+      <tr><td><code>completedAt</code></td><td>DateTime?</td><td>可空</td><td>完工时间</td></tr>
+      <tr><td><code>shipmentItemId</code> / <code>shipmentId</code></td><td>String?</td><td>FK → ShipmentItem / Shipment</td><td>发货绑定，删除明细时解绑</td></tr>
+    </tbody>
+  </table>
+
+  <h3>5.3.7 WorkOrder（工单）</h3>
+  <table>
+    <thead><tr><th style="width:24%">字段</th><th style="width:14%">类型</th><th style="width:26%">约束/默认</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><code>workOrderNo</code></td><td>String</td><td>UNIQUE</td><td>工单号</td></tr>
+      <tr><td><code>productionOrderId</code> / <code>salesOrderId</code></td><td>String?</td><td>FK</td><td>生产订单 / 销售订单</td></tr>
+      <tr><td><code>productId</code></td><td>String</td><td>FK → Product</td><td>产品</td></tr>
+      <tr><td><code>operationNo</code> / <code>operationName</code></td><td>String</td><td>必填</td><td>工序号与名称</td></tr>
+      <tr><td><code>routingId</code> / <code>operationId</code></td><td>String?</td><td>可空</td><td>工艺路线与工序定义</td></tr>
+      <tr><td><code>sequenceNo</code></td><td>Decimal</td><td>默认 0</td><td>工序顺序</td></tr>
+      <tr><td><code>quantity</code> / <code>plannedQty</code></td><td>Decimal</td><td>必填</td><td>数量与计划数量</td></tr>
+      <tr><td><code>goodQty</code> / <code>defectQty</code> / <code>completedQty</code></td><td>Decimal</td><td>默认 0</td><td>合格/不良/完成数量</td></tr>
+      <tr><td><code>status</code></td><td>String</td><td>默认 PENDING</td><td>PENDING/DISPATCHED/IN_PROGRESS/PAUSED/ON_HOLD/COMPLETED/SCRAPPED/CANCELLED</td></tr>
+      <tr><td><code>inspectionRequired</code> / <code>isKeyOperation</code> / <code>isSpecialProcess</code></td><td>Boolean</td><td>默认 false</td><td>检验、关键工序、特殊过程标记</td></tr>
+      <tr><td><code>materialLotId</code> / <code>equipmentId</code> / <code>employeeId</code></td><td>String?</td><td>FK</td><td>绑定批次、设备、操作员</td></tr>
+      <tr><td><code>scheduledStart/End</code>、<code>actualStart/End</code></td><td>DateTime?</td><td>可空</td><td>计划与实际时间</td></tr>
+    </tbody>
+  </table>
+
+  <h3>5.3.8 WorkOrderLotConsumption（工单批次消耗）</h3>
+  <table>
+    <thead><tr><th style="width:24%">字段</th><th style="width:14%">类型</th><th style="width:26%">约束/默认</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><code>workOrderId</code></td><td>String</td><td>FK → WorkOrder</td><td>工单</td></tr>
+      <tr><td><code>materialLotId</code></td><td>String</td><td>FK → MaterialLot</td><td>消耗批次</td></tr>
+      <tr><td><code>quantity</code></td><td>Decimal</td><td>必填</td><td>消耗数量</td></tr>
+      <tr><td><code>transactionNo</code></td><td>String?</td><td>可空</td><td>库存流水号</td></tr>
+      <tr><td><code>consumedAt</code></td><td>DateTime</td><td>默认 now()</td><td>消耗时间</td></tr>
+    </tbody>
+  </table>
+
+  <h3>5.3.9 MaterialLot（材料批次）</h3>
+  <table>
+    <thead><tr><th style="width:24%">字段</th><th style="width:14%">类型</th><th style="width:26%">约束/默认</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><code>lotNo</code></td><td>String</td><td>UNIQUE</td><td>批次号</td></tr>
+      <tr><td><code>materialId</code></td><td>String</td><td>FK → Material</td><td>物料</td></tr>
+      <tr><td><code>quantity</code> / <code>unit</code></td><td>Decimal / String</td><td>必填</td><td>数量与单位</td></tr>
+      <tr><td><code>status</code></td><td>String</td><td>默认 INSTOCK</td><td>INSTOCK / ISSUED / QUARANTINE / SCRAPPED</td></tr>
+      <tr><td><code>heatNo</code> / <code>oemLotNo</code></td><td>String?</td><td>可空</td><td>炉批号 / 原厂批号</td></tr>
+      <tr><td><code>sourceType</code> / <code>countryOfOrigin</code></td><td>String?</td><td>可空</td><td>来源类型与原产国</td></tr>
+      <tr><td><code>iqcRequired</code> / <code>iqcStatus</code> / <code>iqcRecordId</code></td><td>Boolean/String?</td><td>默认 false</td><td>IQC 要求、状态与检验单</td></tr>
+      <tr><td><code>urgentReleased</code> / <code>releasedAt</code> / <code>releasedBy</code></td><td>Boolean/DateTime?/String?</td><td>默认 false</td><td>紧急放行与放行信息</td></tr>
+      <tr><td><code>dfarsApplicable</code> / <code>suspicious</code></td><td>Boolean</td><td>默认 false</td><td>DFARS 适用、假冒件嫌疑</td></tr>
+      <tr><td><code>cocNo</code></td><td>String?</td><td>可空</td><td>材料合格证明编号</td></tr>
+    </tbody>
+  </table>
+
+  <h3>5.3.10 InspectionRecord（检验单）</h3>
+  <table>
+    <thead><tr><th style="width:24%">字段</th><th style="width:14%">类型</th><th style="width:26%">约束/默认</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><code>inspectionNo</code></td><td>String</td><td>UNIQUE</td><td>检验单号</td></tr>
+      <tr><td><code>sourceType</code> / <code>sourceId</code></td><td>String</td><td>必填</td><td>来源：工单/外协/收货/FAI</td></tr>
+      <tr><td><code>workOrderId</code> / <code>operationNo</code></td><td>String?</td><td>FK / 可空</td><td>关联工单与工序</td></tr>
+      <tr><td><code>inspectionType</code></td><td>String</td><td>必填</td><td>FIRST_ARTICLE / IN_PROCESS / FINAL / IQC / OUTSOURCING_RETURN</td></tr>
+      <tr><td><code>inspectorId</code></td><td>String</td><td>必填</td><td>检验员</td></tr>
+      <tr><td><code>result</code></td><td>String</td><td>默认 PENDING</td><td>PENDING / PASSED / FAILED / WAIVED</td></tr>
+      <tr><td><code>inspectedAt</code></td><td>DateTime?</td><td>可空</td><td>检验时间</td></tr>
+      <tr><td><code>materialLotId</code> / <code>purchaseOrderId</code> / <code>supplierId</code></td><td>String?</td><td>可空</td><td>IQC 关联批次/采购单/供应商</td></tr>
+      <tr><td><code>iqcSamplingPlan</code> / <code>iqcWaiveReason</code></td><td>String?</td><td>可空</td><td>抽样方案与让步理由</td></tr>
+    </tbody>
+  </table>
+
+  <h3>5.3.11 InspectionCharacteristicResult（特性检验结果）</h3>
+  <table>
+    <thead><tr><th style="width:24%">字段</th><th style="width:14%">类型</th><th style="width:26%">约束/默认</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td><code>inspectionRecordId</code></td><td>String</td><td>FK → InspectionRecord</td><td>所属检验单</td></tr>
+      <tr><td><code>characteristicId</code></td><td>String?</td><td>FK → ProductCharacteristic</td><td>关联工程特性</td></tr>
+      <tr><td><code>characteristicNo</code> / <code>name</code> / <code>requirement</code></td><td>String</td><td>前两项必填</td><td>特性编号、名称、要求</td></tr>
+      <tr><td><code>measuredValue</code></td><td>String?</td><td>可空</td><td>实测值文本（均值）</td></tr>
+      <tr><td><code>measuredValues</code></td><td>String?</td><td>可空</td><td>JSON 数组原始读数，用于 SPC</td></tr>
+      <tr><td><code>meanValue</code></td><td>Float?</td><td>可空</td><td>均值</td></tr>
+      <tr><td><code>nominalValue</code> / <code>lowerLimit</code> / <code>upperLimit</code> / <code>unit</code></td><td>Float?/String?</td><td>可空</td><td>公差与单位快照</td></tr>
+      <tr><td><code>sampleSize</code></td><td>Int?</td><td>可空</td><td>样本量</td></tr>
+      <tr><td><code>gaugeId</code> / <code>gaugeNo</code> / <code>gaugeName</code></td><td>String?</td><td>可空</td><td>量具快照，保证历史可读</td></tr>
+      <tr><td><code>result</code></td><td>String</td><td>默认 PENDING</td><td>PASSED / FAILED</td></tr>
+    </tbody>
+  </table>
+
+  <h3>5.3.12 Shipment / ShipmentItem / ShipmentDocument</h3>
+  <table>
+    <thead><tr><th style="width:18%">表</th><th style="width:22%">关键字段</th><th style="width:18%">类型</th><th>约束/说明</th></tr></thead>
+    <tbody>
+      <tr><td>Shipment</td><td><code>shipmentNo</code></td><td>String</td><td>UNIQUE，发货单号</td></tr>
+      <tr><td>Shipment</td><td><code>salesOrderId</code></td><td>String</td><td>FK → SalesOrder</td></tr>
+      <tr><td>Shipment</td><td><code>status</code></td><td>String</td><td>默认 PREPARING；READY/SHIPPED/SIGNED</td></tr>
+      <tr><td>Shipment</td><td><code>releaseStatus</code></td><td>String</td><td>默认 PENDING；RELEASED/REJECTED</td></tr>
+      <tr><td>Shipment</td><td><code>cocNo</code></td><td>String?</td><td>UNIQUE，合格证明编号</td></tr>
+      <tr><td>Shipment</td><td><code>releasedBy</code> / <code>releasedAt</code></td><td>String?/DateTime?</td><td>放行人与时间</td></tr>
+      <tr><td>ShipmentItem</td><td><code>shipmentId</code> / <code>workOrderId</code> / <code>productId</code></td><td>String</td><td>FK；明细关联发货单、工单、产品</td></tr>
+      <tr><td>ShipmentItem</td><td><code>lotNo</code> / <code>serialNo</code></td><td>String?</td><td>批次号 / 单件 SN</td></tr>
+      <tr><td>ShipmentItem</td><td><code>quantity</code></td><td>Decimal</td><td>必填；按 SN 发货时固定为 1</td></tr>
+      <tr><td>ShipmentDocument</td><td><code>docType</code> / <code>docNo</code> / <code>verified</code></td><td>String / Boolean</td><td>文件类型、编号、是否校验</td></tr>
+    </tbody>
+  </table>
+
+  <h2>5.4 索引与约束要求</h2>
+  <table>
+    <thead><tr><th style="width:24%">对象</th><th style="width:34%">索引 / 约束</th><th>目的</th></tr></thead>
+    <tbody>
+      <tr><td>全部业务单号</td><td>UNIQUE：orderNo、inspectionNo、shipmentNo、scarNo、ncrNo、poNo</td><td>防重、快速定位、可打印追溯</td></tr>
+      <tr><td>ProductUnit.serialNo</td><td>UNIQUE</td><td>单件身份唯一，发货绑定防重</td></tr>
+      <tr><td>MaterialLot.lotNo / heatNo</td><td>lotNo UNIQUE；heatNo 普通索引</td><td>批次与炉批追溯</td></tr>
+      <tr><td>InspectionRecord</td><td>(workOrderId, inspectedAt)、(supplierId, result)</td><td>工单检验历史、供应商 IQC 统计</td></tr>
+      <tr><td>InspectionCharacteristicResult</td><td>(inspectionRecordId)、(characteristicId)</td><td>SPC 按特性聚合、检验单明细</td></tr>
+      <tr><td>WorkOrder</td><td>(productionOrderId, sequenceNo)、(status)</td><td>工序排序、看板与齐套查询</td></tr>
+      <tr><td>Shipment / ShipmentItem</td><td>(salesOrderId)、(shipmentId)</td><td>发货明细与放行检查</td></tr>
+      <tr><td>Scar</td><td>(supplierId, status)、(dueDate)</td><td>绩效统计、逾期提醒</td></tr>
+    </tbody>
+  </table>
+
+  <h2>5.5 事务边界</h2>
+  <table>
+    <thead><tr><th style="width:26%">业务场景</th><th style="width:38%">涉及表</th><th>一致性要求</th></tr></thead>
+    <tbody>
+      <tr><td>采购收货</td><td>PurchaseOrderItem、MaterialLot、InventoryTransaction、Payable</td><td>数量累计、批次生成、应付生成必须同事务</td></tr>
+      <tr><td>工单完工</td><td>WorkOrder、ProductionOrder、ProductUnit、AuditLog</td><td>工单状态、生产订单状态、SN 生成一致</td></tr>
+      <tr><td>发货放行/发运</td><td>Shipment、ShipmentItem、ProductUnit、ShipmentDocument</td><td>放行状态、SN 绑定、单件状态同步</td></tr>
+      <tr><td>NCR/MRB</td><td>Nonconformance、WorkOrder、InspectionRecord</td><td>处置结论、返工单/复检单、状态闭环</td></tr>
+      <tr><td>SCAR 流转</td><td>Scar、AuditLog</td><td>状态、时间戳、验证人一致</td></tr>
+    </tbody>
+  </table>
+
+  <h2>5.6 备份与保留</h2>
+  <ul>
+    <li>每日全量备份 + 每小时 WAL/增量；备份文件异机保存，至少保留 30 天，每月归档 1 份。</li>
+    <li>质量记录（检验、FAI、CoC、NCR、SCAR、发货）保留 10 年以上；审计日志保留不少于 3 年。</li>
+    <li>业务主数据采用状态停用而非物理删除；已发生的检验、批次、发货记录禁止删除。</li>
+    <li>每季度做一次恢复演练，验证 RPO ≤ 15 分钟、RTO ≤ 2 小时。</li>
+  </ul>
+</section>
+
+<!-- ================= 06 ================= -->
+<section class="section" id="s6">
+  <div class="sec-head"><span class="sec-no">06</span><h1>接口清单</h1></div>
+  <p class="lead">接口统一以 <code>/api</code> 为前缀，JSON 传输；除登录外均需 <code>Authorization: Bearer &lt;token&gt;</code>。下表列出各域主要接口，标准 CRUD 的列表/详情/更新/删除未逐条展开。</p>
+
+  <div class="callout">
+    <b>通用约定：</b>成功返回 2xx + JSON；业务校验失败返回 400，未登录 401，无权限 403，不存在 404；错误体包含 <code>message</code> 与可选 <code>code</code>。分页参数 <code>page</code>、<code>pageSize</code>，列表默认按创建时间倒序。
+  </div>
+
+  <h2>6.1 认证、用户与审计</h2>
+  <table>
+    <thead><tr><th style="width:12%">方法</th><th style="width:44%">路径</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>POST</td><td><code>/auth/login</code></td><td>账号密码登录，返回 access/refresh token 与用户信息</td></tr>
+      <tr><td>GET</td><td><code>/auth/verify</code></td><td>校验当前令牌有效性</td></tr>
+      <tr><td>GET</td><td><code>/users</code></td><td>用户列表（分页、状态、关键字）</td></tr>
+      <tr><td>POST</td><td><code>/users</code></td><td>创建用户并分配角色</td></tr>
+      <tr><td>GET</td><td><code>/users/roles</code></td><td>角色与权限清单</td></tr>
+      <tr><td>PATCH</td><td><code>/users/:id/password</code></td><td>重置密码</td></tr>
+      <tr><td>PATCH</td><td><code>/users/:id</code></td><td>修改姓名、状态、角色</td></tr>
+    </tbody>
+  </table>
+
+  <h2>6.2 主数据</h2>
+  <table>
+    <thead><tr><th style="width:12%">方法</th><th style="width:44%">路径</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>GET/POST</td><td><code>/customers</code></td><td>客户列表 / 新建</td></tr>
+      <tr><td>GET/POST</td><td><code>/suppliers</code></td><td>供应商列表 / 新建</td></tr>
+      <tr><td>GET</td><td><code>/suppliers/:id/approvals</code></td><td>供应商批准（ASL/特殊过程）</td></tr>
+      <tr><td>POST</td><td><code>/suppliers/:id/approvals</code></td><td>新建批准，含来源/客户/再确认周期</td></tr>
+      <tr><td>POST</td><td><code>/suppliers/approvals/:id/requalify</code></td><td>登记再确认（炉温、槽液、NDT 人员等）</td></tr>
+      <tr><td>GET</td><td><code>/suppliers/approvals/expiring</code></td><td>批准到期/再确认逾期预警</td></tr>
+      <tr><td>GET</td><td><code>/suppliers/performance</code></td><td>供应商绩效清单与评分评级</td></tr>
+      <tr><td>GET</td><td><code>/suppliers/:id/performance</code></td><td>单供应商绩效与 SCAR 明细</td></tr>
+      <tr><td>GET/POST</td><td><code>/suppliers/scars</code></td><td>SCAR 列表 / 新建</td></tr>
+      <tr><td>PATCH</td><td><code>/suppliers/scars/:id</code></td><td>提交、验证、关闭 SCAR</td></tr>
+      <tr><td>GET/POST</td><td><code>/products</code></td><td>产品列表 / 新建（含序列化管理开关）</td></tr>
+      <tr><td>GET/POST</td><td><code>/products/:productId/revisions</code></td><td>产品版本</td></tr>
+      <tr><td>GET/POST</td><td><code>/materials</code></td><td>物料列表 / 新建</td></tr>
+      <tr><td>GET/POST</td><td><code>/gauges</code></td><td>量具与校准</td></tr>
+      <tr><td>GET/POST</td><td><code>/equipment</code></td><td>设备与保养计划</td></tr>
+      <tr><td>GET/POST</td><td><code>/work-centers</code></td><td>工作中心与产能负荷</td></tr>
+      <tr><td>GET/POST</td><td><code>/employees</code></td><td>员工</td></tr>
+    </tbody>
+  </table>
+
+  <h2>6.3 销售、工程与计划</h2>
+  <table>
+    <thead><tr><th style="width:12%">方法</th><th style="width:44%">路径</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>GET/POST</td><td><code>/rfqs</code></td><td>询价单与评审</td></tr>
+      <tr><td>POST</td><td><code>/rfqs/:id/complete-review</code></td><td>完成评审</td></tr>
+      <tr><td>GET/POST</td><td><code>/quotes</code></td><td>报价单</td></tr>
+      <tr><td>POST</td><td><code>/quotes/:id/convert-to-sales-order</code></td><td>报价转销售订单</td></tr>
+      <tr><td>GET/POST</td><td><code>/sales-orders</code></td><td>销售订单</td></tr>
+      <tr><td>POST</td><td><code>/sales-orders/:id/release</code></td><td>释放订单，进入可计划状态</td></tr>
+      <tr><td>POST</td><td><code>/sales-orders/:id/generate-production</code></td><td>生成生产订单</td></tr>
+      <tr><td>GET/POST</td><td><code>/engineering/characteristics</code></td><td>工程特性（公差/样本量/量具）</td></tr>
+      <tr><td>GET/POST</td><td><code>/engineering/routings</code></td><td>工艺路线</td></tr>
+      <tr><td>POST</td><td><code>/engineering/routings/:id/release</code></td><td>发布路线（校验特殊过程批准）</td></tr>
+      <tr><td>GET/POST</td><td><code>/engineering/operations</code></td><td>工序定义</td></tr>
+      <tr><td>GET/POST</td><td><code>/engineering/documents</code></td><td>工程图纸/规范文件</td></tr>
+      <tr><td>POST</td><td><code>/engineering/ecn/:id/approve</code></td><td>工程变更审批</td></tr>
+      <tr><td>POST</td><td><code>/mrp/run</code></td><td>运行 MRP，生成需求与建议</td></tr>
+      <tr><td>POST</td><td><code>/mrp/purchase-suggestions</code></td><td>采购建议</td></tr>
+    </tbody>
+  </table>
+
+  <h2>6.4 采购、库存与外协</h2>
+  <table>
+    <thead><tr><th style="width:12%">方法</th><th style="width:44%">路径</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>GET/POST</td><td><code>/procurement/purchase-orders</code></td><td>采购订单</td></tr>
+      <tr><td>POST</td><td><code>/procurement/purchase-orders/:id/approve</code></td><td>审批采购订单</td></tr>
+      <tr><td>POST</td><td><code>/procurement/purchase-orders/:id/receive</code></td><td>收货并生成批次/应付</td></tr>
+      <tr><td>GET/POST</td><td><code>/inventory/lots</code></td><td>批次库存</td></tr>
+      <tr><td>POST</td><td><code>/inventory/lots/:id/issue</code></td><td>批次发放</td></tr>
+      <tr><td>POST</td><td><code>/inventory/lots/:id/return</code></td><td>退料</td></tr>
+      <tr><td>GET/POST</td><td><code>/inventory/stocktakes</code></td><td>盘点</td></tr>
+      <tr><td>GET</td><td><code>/inventory/transactions</code></td><td>库存流水</td></tr>
+      <tr><td>GET/POST</td><td><code>/outsourcing</code></td><td>外协单</td></tr>
+      <tr><td>POST</td><td><code>/outsourcing/:id/send</code></td><td>外协发出（校验供应商批准）</td></tr>
+      <tr><td>POST</td><td><code>/outsourcing/:id/return</code></td><td>外协回厂登记</td></tr>
+      <tr><td>POST</td><td><code>/outsourcing/:id/inspection</code></td><td>回厂检验</td></tr>
+      <tr><td>POST</td><td><code>/outsourcing/:id/documents</code></td><td>外协文件齐套</td></tr>
+    </tbody>
+  </table>
+
+  <h2>6.5 生产</h2>
+  <table>
+    <thead><tr><th style="width:12%">方法</th><th style="width:44%">路径</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>GET/POST</td><td><code>/production/production-orders</code></td><td>生产订单</td></tr>
+      <tr><td>POST</td><td><code>/production/production-orders/:id/release</code></td><td>释放生产订单</td></tr>
+      <tr><td>GET/POST</td><td><code>/production/work-orders</code></td><td>工单</td></tr>
+      <tr><td>POST</td><td><code>/production/work-orders/:id/dispatch</code></td><td>派工（校验材料/质量门禁）</td></tr>
+      <tr><td>POST</td><td><code>/production/work-orders/:id/start</code></td><td>开工</td></tr>
+      <tr><td>POST</td><td><code>/production/work-orders/:id/complete</code></td><td>完工（触发检验门禁与 SN 生成）</td></tr>
+      <tr><td>POST</td><td><code>/production/work-orders/:id/hold</code></td><td>挂起 / 恢复</td></tr>
+      <tr><td>POST</td><td><code>/production/work-orders/:id/bind-material-lot</code></td><td>绑定材料批次</td></tr>
+      <tr><td>POST</td><td><code>/production/work-orders/:id/consume-lot</code></td><td>登记批次消耗</td></tr>
+      <tr><td>POST</td><td><code>/production/reports</code></td><td>报工</td></tr>
+      <tr><td>GET</td><td><code>/production/export/work-orders</code></td><td>工单导出</td></tr>
+    </tbody>
+  </table>
+
+  <h2>6.6 质量、SPC 与追溯</h2>
+  <table>
+    <thead><tr><th style="width:12%">方法</th><th style="width:44%">路径</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>GET/POST</td><td><code>/quality/inspections</code></td><td>检验单</td></tr>
+      <tr><td>POST</td><td><code>/quality/inspections/:id/approve</code></td><td>合格通过</td></tr>
+      <tr><td>POST</td><td><code>/quality/inspections/:id/waive</code></td><td>让步放行（需理由）</td></tr>
+      <tr><td>POST</td><td><code>/quality/inspections/:id/reject</code></td><td>判定不合格/返工</td></tr>
+      <tr><td>GET/POST</td><td><code>/quality/nonconformances</code></td><td>NCR</td></tr>
+      <tr><td>POST</td><td><code>/quality/nonconformances/:id/mrb</code></td><td>MRB 处置</td></tr>
+      <tr><td>GET/POST</td><td><code>/quality/iqc/plans</code></td><td>IQC 抽样方案</td></tr>
+      <tr><td>POST</td><td><code>/quality/iqc/:id/complete</code></td><td>完成 IQC</td></tr>
+      <tr><td>GET</td><td><code>/quality/fai/check</code></td><td>FAI 触发检查</td></tr>
+      <tr><td>POST</td><td><code>/quality/fai/:id/approve</code></td><td>FAI 批准</td></tr>
+      <tr><td>GET</td><td><code>/quality/spc/capability</code></td><td>能力分析（Cp/Cpk/Pp/Ppk/判定）</td></tr>
+      <tr><td>GET</td><td><code>/quality/spc/trend</code></td><td>X̄/R 趋势与告警</td></tr>
+      <tr><td>GET/POST</td><td><code>/quality/coc/certificates</code></td><td>CoC 登记与校验</td></tr>
+      <tr><td>GET/POST</td><td><code>/quality/coc/suspicious-reports</code></td><td>假冒件嫌疑报告</td></tr>
+      <tr><td>GET</td><td><code>/traceability/search</code></td><td>统一搜索（批次/炉批/工单/订单/SN）</td></tr>
+      <tr><td>GET</td><td><code>/traceability/units/:serialNo</code></td><td>单件全链追溯</td></tr>
+      <tr><td>GET</td><td><code>/traceability/lot/:lotNo</code></td><td>批次正向/反向追溯</td></tr>
+      <tr><td>GET</td><td><code>/traceability/heat/:heatNo</code></td><td>炉批追溯</td></tr>
+    </tbody>
+  </table>
+
+  <h2>6.7 发货、财务与看板</h2>
+  <table>
+    <thead><tr><th style="width:12%">方法</th><th style="width:44%">路径</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>GET</td><td><code>/shipment/:id/release-check</code></td><td>发货放行检查（CoC、文件、SN、检验）</td></tr>
+      <tr><td>POST</td><td><code>/shipment/:id/release</code></td><td>放行</td></tr>
+      <tr><td>POST</td><td><code>/shipment/:id/items</code></td><td>添加明细并绑定 SN</td></tr>
+      <tr><td>POST</td><td><code>/shipment/:id/ship</code></td><td>发运（单件状态置 SHIPPED）</td></tr>
+      <tr><td>POST</td><td><code>/shipment/:id/sign</code></td><td>签收</td></tr>
+      <tr><td>GET/POST</td><td><code>/finance/invoices</code></td><td>应收发票</td></tr>
+      <tr><td>POST</td><td><code>/finance/invoices/:id/pay</code></td><td>登记收款</td></tr>
+      <tr><td>GET</td><td><code>/finance/payables</code></td><td>应付清单</td></tr>
+      <tr><td>GET</td><td><code>/finance/report</code></td><td>财务报表</td></tr>
+      <tr><td>GET</td><td><code>/dashboard/overview</code></td><td>首页总览</td></tr>
+      <tr><td>GET</td><td><code>/dashboard/quality</code></td><td>质量看板</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ================= 07 ================= -->
+<section class="section" id="s7">
+  <div class="sec-head"><span class="sec-no">07</span><h1>质量与合规映射</h1></div>
+  <p class="lead">系统能力与 AS9100 / NADCAP / AS9102 的关键条款对应关系如下，便于内审与客户审核时快速定位证据。</p>
+  <table>
+    <thead><tr><th style="width:22%">合规要求</th><th style="width:38%">系统能力</th><th>数据证据</th></tr></thead>
+    <tbody>
+      <tr><td>特殊过程批准（NADCAP/客户）</td><td>供应商 PROCESS 批准、来源、客户名、有效期、再确认周期；外协发出/工序发布自动阻断。</td><td>SupplierApproval、ProcessRequalification、AuditLog</td></tr>
+      <tr><td>AS9102 首件检验 FAI</td><td>FAI 触发检查、特性/工序全量记录、审批与拒绝。</td><td>FaiReport、FaiCharacteristic、FaiProcess</td></tr>
+      <tr><td>关键特性控制</td><td>特性分类、公差/样本量/量具绑定、实测值强制、样本量校验。</td><td>ProductCharacteristic、InspectionCharacteristicResult</td></tr>
+      <tr><td>批次/单件追溯</td><td>批次消耗、炉批、SN 全链追溯；发货绑定 SN。</td><td>MaterialLot、WorkOrderLotConsumption、ProductUnit、ShipmentItem</td></tr>
+      <tr><td>合格证明 CoC</td><td>材料 CoC 校验、发货 CoC、文件齐套与放行检查。</td><td>MaterialCertificate、ShipmentDocument、Shipment.cocNo</td></tr>
+      <tr><td>监视与测量资源</td><td>量具校准周期、到期拦截、检验时量具状态校验。</td><td>Gauge、CalibrationRecord</td></tr>
+      <tr><td>不合格品控制</td><td>NCR、MRB 处置、让步/返修理由、返工与复检闭环。</td><td>Nonconformance、InspectionRecord</td></tr>
+      <tr><td>纠正措施</td><td>SCAR 全流程：遏制、根因、纠正、预防、有效性验证。</td><td>Scar、AuditLog</td></tr>
+      <tr><td>供应商绩效</td><td>准时率、IQC 合格率、NCR、开放/逾期 SCAR、评分评级。</td><td>OutsourcingOrder、InspectionRecord、Scar</td></tr>
+      <tr><td>过程能力 SPC</td><td>Cp/Cpk、Pp/Ppk、控制图、趋势告警与能力判定。</td><td>InspectionCharacteristicResult.measuredValues</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ================= 08 ================= -->
+<section class="section" id="s8">
+  <div class="sec-head"><span class="sec-no">08</span><h1>部署、性能与运维</h1></div>
+  <p class="lead">100 人规模采用单体部署即可，关键是数据库、备份与门禁规则的一致性；后续如需多工厂或外网协同，再按模块拆分。</p>
+
+  <h2>8.1 部署步骤</h2>
+  <ol>
+    <li>准备 Node.js 20 LTS、PostgreSQL 16、Nginx；创建数据库与最小权限账号。</li>
+    <li>后端执行 <code>prisma migrate deploy</code>，导入基础主数据、角色权限与编号规则。</li>
+    <li>前端执行 <code>npm run build</code>，产物由 Nginx 托管；<code>/api</code> 反向代理到后端。</li>
+    <li>后端以 2–4 个进程运行（PM2 cluster / systemd），配置健康检查与自动重启。</li>
+    <li>配置 HTTPS、每日备份、日志轮转与监控告警；完成一次恢复演练。</li>
+  </ol>
+
+  <h2>8.2 性能与容量</h2>
+  <table>
+    <thead><tr><th style="width:24%">项目</th><th style="width:26%">建议</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>数据库连接池</td><td>20–30</td><td>Prisma connection_limit；按进程数分摊，避免超过 PG max_connections。</td></tr>
+      <tr><td>列表查询</td><td>强制分页，默认 20 条</td><td>追溯与检验明细按需加载；避免一次性拉全量特性。</td></tr>
+      <tr><td>SPC 计算</td><td>按特性 + 日期窗口</td><td>只取最近 25–30 组子组；历史数据归档后按需查询。</td></tr>
+      <tr><td>文件</td><td>本地 SSD，定期归档</td><td>CoC/FAI/图纸按发货单或产品版本目录存放。</td></tr>
+      <tr><td>日志</td><td>应用日志 30 天，审计 3 年</td><td>审计日志入库，不与应用日志混存。</td></tr>
+    </tbody>
+  </table>
+
+  <h2>8.3 运维检查清单</h2>
+  <ul>
+    <li>每日：备份任务成功、磁盘余量、接口错误率、逾期 SCAR / 批准到期提醒。</li>
+    <li>每周：慢查询 Top 10、失败登录与锁定账号、未放行发货单、积压 NCR。</li>
+    <li>每月：恢复演练抽样、权限复核（离职/转岗）、量具校准到期清单。</li>
+    <li>每季度：容量评估、索引优化、审计日志归档、供应商绩效复盘。</li>
+  </ul>
+</section>
+
+<!-- ================= 09 ================= -->
+<section class="section" id="s9">
+  <div class="sec-head"><span class="sec-no">09</span><h1>演进路线</h1></div>
+  <table>
+    <thead><tr><th style="width:16%">阶段</th><th style="width:38%">目标</th><th>关键工作</th></tr></thead>
+    <tbody>
+      <tr><td>当前 V1.0</td><td>单工厂闭环</td><td>模块化单体、质量门禁、SPC、SN 追溯、供应商绩效/SCAR、PDF 交付物。</td></tr>
+      <tr><td>V1.1（3–6 个月）</td><td>效率与可视化</td><td>看板 drill-down、条码/扫码报工、CoC/FAI 模板化、消息通知（企业微信/邮件）。</td></tr>
+      <tr><td>V1.2（6–12 个月）</td><td>协同与扩展</td><td>供应商门户（外协进度/SCAR 回复）、多工厂组织、对象存储、Redis 缓存与限流。</td></tr>
+      <tr><td>V2.0（12 个月+）</td><td>数据驱动</td><td>设备数据采集、APS 排程、质量预测、客户审核门户与电子签名。</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<!-- ================= 附录 ================= -->
+<section class="section" id="s10">
+  <div class="sec-head"><span class="sec-no">附</span><h1>附录：状态字典</h1></div>
+  <table>
+    <thead><tr><th style="width:22%">对象</th><th style="width:30%">状态</th><th>含义</th></tr></thead>
+    <tbody>
+      <tr><td>工单</td><td>PENDING / DISPATCHED / IN_PROGRESS / PAUSED / ON_HOLD / COMPLETED / SCRAPPED / CANCELLED</td><td>待派工、已派工、生产中、暂停、挂起、完工、报废、取消</td></tr>
+      <tr><td>检验单</td><td>PENDING / PASSED / FAILED / WAIVED</td><td>待检、合格、不合格、让步</td></tr>
+      <tr><td>NCR</td><td>OPEN / IN_REVIEW / DISPOSITIONED / CLOSED</td><td>待处理、评审中、已处置、已关闭</td></tr>
+      <tr><td>处置方式</td><td>REWORK / REPAIR / USE_AS_IS / SCRAP / RETURN_TO_SUPPLIER / REGRADE</td><td>返工、返修、让步使用、报废、退供应商、降级</td></tr>
+      <tr><td>FAI</td><td>DRAFT / SUBMITTED / APPROVED / REJECTED</td><td>草稿、已提交、已批准、已拒绝</td></tr>
+      <tr><td>外协</td><td>PENDING / SENT / RETURNED / INSPECTED</td><td>待发出、已发出、已回厂、已检验</td></tr>
+      <tr><td>SCAR</td><td>OPEN / SUBMITTED / VERIFIED / CLOSED</td><td>待响应、已提交、已验证、已关闭</td></tr>
+      <tr><td>发货单</td><td>PREPARING / READY / SHIPPED / SIGNED</td><td>备货、待发、已发运、已签收</td></tr>
+      <tr><td>放行</td><td>PENDING / RELEASED / REJECTED</td><td>待放行、已放行、拒绝放行</td></tr>
+      <tr><td>单件 SN</td><td>IN_PROCESS / COMPLETED / SHIPPED / SCRAPPED</td><td>在制、已完工、已发货、已报废</td></tr>
+      <tr><td>供应商批准</td><td>ACTIVE / SUSPENDED / REVOKED / EXPIRED</td><td>有效、暂停、撤销、过期</td></tr>
+      <tr><td>物料批次</td><td>INSTOCK / ISSUED / QUARANTINE / SCRAPPED</td><td>在库、已发放、隔离、报废</td></tr>
+    </tbody>
+  </table>
+
+  <div class="footer"><span>AeroMachiningOS 系统架构文档 · V1.0</span><span>2026-11-29 · 内部资料</span></div>
+</section>
+
+</div>
+</body>
+</html>

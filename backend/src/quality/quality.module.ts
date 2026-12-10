@@ -3,10 +3,19 @@ import { PrismaModule } from '../prisma/prisma.module';
 import { CommonModule } from '../common/common.module';
 import { QualityController } from './quality.controller';
 import { QualityService } from './quality.service';
+import { FaiController } from './fai.controller';
+import { FaiService } from './fai.service';
+import { IqcController } from './iqc.controller';
+import { IqcService } from './iqc.service';
+import { CocController } from './coc.controller';
+import { CocService } from './coc.service';
+import { SpcController } from './spc.controller';
+import { SpcService } from './spc.service';
 
 @Module({
   imports: [PrismaModule, CommonModule],
-  controllers: [QualityController],
-  providers: [QualityService],
+  controllers: [QualityController, FaiController, IqcController, CocController, SpcController],
+  providers: [QualityService, FaiService, IqcService, CocService, SpcService],
+  exports: [IqcService, CocService],
 })
 export class QualityModule {}

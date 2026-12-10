@@ -17,6 +17,12 @@ export class UsersController {
     return this.usersService.findAll();
   }
 
+  /** 静态路径需在 :id 之前，避免被动态参数捕获 */
+  @Get('roles')
+  async listRoles() {
+    return this.usersService.listRoles();
+  }
+
   @Get(':id')
   async findOne(@Param('id') id: string) {
     return this.usersService.findOne(id);

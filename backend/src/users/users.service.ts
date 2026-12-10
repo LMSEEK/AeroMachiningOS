@@ -1,6 +1,7 @@
 import { Injectable, ConflictException, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../common/services/audit.service';
+import { assertPasswordComplexity } from '../common/utils/password.util';
 import * as bcrypt from 'bcryptjs';
 
 export interface CreateUserDto {
@@ -18,9 +19,8 @@ export interface UpdateUserDto {
   email?: string;
   displayName?: string;
   phone?: string;
-  department?: string;
-  position?: string;
   status?: string;
+  roleIds?: string[];
 }
 
 @Injectable()
@@ -31,6 +31,8 @@ export class UsersService {
   ) {}
 
   async create(dto: CreateUserDto, userId: string) {
+    assertPasswordComplexity(dto.password);
+
     const existingUser = await this.prisma.user.findUnique({
       where: { username: dto.username },
     });
@@ -75,10 +77,15 @@ export class UsersService {
   }
 
   async findAll() {
-    return this.prisma.user.findMany({
+    const users = await this.prisma.user.findMany({
       include: { roles: { include: { role: true } } },
       orderBy: { createdAt: 'desc' },
     });
+    return users.map(({ passwordHash: _, ...user }) => user);
+  }
+
+  async listRoles() {
+    return this.prisma.role.findMany({ orderBy: { code: 'asc' } });
   }
 
   async findOne(id: string) {
@@ -115,6 +122,7 @@ export class UsersService {
       email: user.email,
       displayName: user.displayName,
       phone: user.phone,
+      status: user.status,
     };
 
     const updatedUser = await this.prisma.user.update({
@@ -123,8 +131,19 @@ export class UsersService {
         email: dto.email,
         displayName: dto.displayName,
         phone: dto.phone,
+        status: dto.status,
       },
     });
+
+    // 角色变更：先清空再按最新选择重建
+    if (dto.roleIds) {
+      await this.prisma.$transaction([
+        this.prisma.userRole.deleteMany({ where: { userId: id } }),
+        ...dto.roleIds.map((roleId) =>
+          this.prisma.userRole.create({ data: { userId: id, roleId } }),
+        ),
+      ]);
+    }
 
     await this.auditService.log(
       userId,
@@ -135,11 +154,13 @@ export class UsersService {
       dto,
     );
 
-    const { passwordHash: _, ...result } = updatedUser;
-    return result;
+    // 返回最新角色关联，避免返回角色变更前的快照
+    return this.findOne(updatedUser.id);
   }
 
   async updatePassword(id: string, newPassword: string, userId: string) {
+    assertPasswordComplexity(newPassword);
+
     const user = await this.prisma.user.findUnique({ where: { id } });
     if (!user) {
       throw new NotFoundException('用户不存在');

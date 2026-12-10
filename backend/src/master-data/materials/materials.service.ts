@@ -8,6 +8,7 @@ export interface CreateMaterialDto {
   materialType: string;
   specification?: string;
   unit: string;
+  cocRequired?: boolean;
 }
 
 export interface UpdateMaterialDto {
@@ -16,6 +17,7 @@ export interface UpdateMaterialDto {
   specification?: string;
   unit?: string;
   status?: string;
+  cocRequired?: boolean;
 }
 
 @Injectable()
@@ -34,7 +36,14 @@ export class MaterialsService {
     }
 
     const material = await this.prisma.material.create({
-      data: dto,
+      data: {
+        code: dto.code,
+        name: dto.name,
+        materialType: dto.materialType,
+        specification: dto.specification,
+        unit: dto.unit,
+        cocRequired: dto.cocRequired ?? false,
+      },
     });
 
     await this.auditService.log(
@@ -62,7 +71,6 @@ export class MaterialsService {
   async findOne(id: string) {
     const material = await this.prisma.material.findUnique({
       where: { id },
-      include: { lots: true, bomItems: true },
     });
     if (!material) {
       throw new NotFoundException('物料不存在');
@@ -92,6 +100,7 @@ export class MaterialsService {
       specification: material.specification,
       unit: material.unit,
       status: material.status,
+      cocRequired: material.cocRequired,
     };
 
     const updated = await this.prisma.material.update({

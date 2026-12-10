@@ -1,15 +1,25 @@
 # Dependencies
 node_modules/
-pnpm-lock.yaml
 
 # Build outputs
 dist/
 build/
 *.log
 
+# Test coverage
+coverage/
+
+# 工具生成物与二进制（演示视频、DB 备份、分享包）
+.trae-html-share-packages/
+*.mp4
+*.db.bak*
+
 # Database
 *.db
-prisma/migrations/
+*.db-journal
+backend/prisma/dev.db
+# 旧版 SQLite 迁移存档，不参与 PostgreSQL 部署
+backend/prisma/legacy-sqlite-migrations/
 
 # IDE
 .vscode/
@@ -21,11 +31,26 @@ prisma/migrations/
 .DS_Store
 Thumbs.db
 
-# Environment
+# Environment（模板 .env.example 需要保留）
 .env
 .env.local
 .env.*.local
+backend/.env
+frontend/.env
+frontend/.env.local
+
+# 敏感文件
+用户名和密码保存.txt
+
+# 运行时上传文件（生产环境应使用对象存储）
+backend/uploads/
+uploads/
 
 # Cache
 .cache/
 .temp/
+
+# 部署运行时产物
+backups/
+certs/
+secrets/

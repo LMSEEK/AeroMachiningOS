@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../common/services/audit.service';
 import { NumberingService } from '../common/services/numbering.service';
@@ -10,6 +10,12 @@ export interface CreateInvoiceDto {
 
 export interface UpdateInvoiceDto {
   status?: string;
+}
+
+export interface PayPayableDto {
+  amount: number;
+  method?: string;
+  remarks?: string;
 }
 
 @Injectable()
@@ -30,11 +36,16 @@ export class FinanceService {
 
     const invoiceNo = await this.numberingService.generateInvoiceNo();
 
+    const taxAmount = Number((dto.amount * 0.13).toFixed(2));
+    const totalAmount = Number((dto.amount * 1.13).toFixed(2));
+
     const invoice = await this.prisma.invoice.create({
       data: {
         invoiceNo,
         salesOrderId: dto.salesOrderId,
         amount: dto.amount,
+        taxAmount,
+        totalAmount,
         status: 'CREATED',
       },
     });
@@ -59,7 +70,7 @@ export class FinanceService {
     return this.prisma.invoice.findMany({
       where,
       include: { salesOrder: { include: { customer: true } } },
-      orderBy: { issuedAt: 'desc' },
+      orderBy: { createdAt: 'desc' },
     });
   }
 
@@ -83,9 +94,7 @@ export class FinanceService {
     const oldValue = { status: invoice.status };
 
     const data: any = { ...dto };
-    if (dto.status === 'ISSUED') {
-      data.issuedAt = new Date();
-    } else if (dto.status === 'PAID') {
+    if (dto.status === 'PAID') {
       data.paidAt = new Date();
     }
 
@@ -106,106 +115,107 @@ export class FinanceService {
     return updated;
   }
 
-  async calculateSalesOrderCost(salesOrderId: string, userId: string) {
-    const salesOrder = await this.prisma.salesOrder.findUnique({
-      where: { id: salesOrderId },
-      include: { productionOrders: { include: { workOrders: true } } },
+  // ── 应付账款 ──
+
+  async findPayables(status?: string, supplierId?: string) {
+    const where: any = {};
+    if (status) where.status = status;
+    if (supplierId) where.supplierId = supplierId;
+
+    return this.prisma.payable.findMany({
+      where,
+      include: {
+        supplier: true,
+        purchaseOrder: true,
+        payments: { orderBy: { paidAt: 'desc' } },
+      },
+      orderBy: { createdAt: 'desc' },
     });
-    if (!salesOrder) {
-      throw new NotFoundException('销售订单不存在');
+  }
+
+  async findPayable(id: string) {
+    const payable = await this.prisma.payable.findUnique({
+      where: { id },
+      include: {
+        supplier: true,
+        purchaseOrder: true,
+        payments: { orderBy: { paidAt: 'desc' } },
+      },
+    });
+    if (!payable) {
+      throw new NotFoundException('应付账款不存在');
+    }
+    return payable;
+  }
+
+  async getPayableStatistics() {
+    const payables = await this.prisma.payable.findMany();
+    const totalAmount = payables.reduce((sum, p) => sum + Number(p.totalAmount), 0);
+    const paidAmount = payables.reduce((sum, p) => sum + Number(p.paidAmount), 0);
+    const now = new Date();
+    const overdueCount = payables.filter(
+      (p) => p.status !== 'PAID' && p.dueDate && p.dueDate < now,
+    ).length;
+
+    return {
+      totalAmount: totalAmount.toFixed(2),
+      paidAmount: paidAmount.toFixed(2),
+      outstandingAmount: (totalAmount - paidAmount).toFixed(2),
+      payableCount: payables.length,
+      unpaidCount: payables.filter((p) => p.status !== 'PAID').length,
+      overdueCount,
+    };
+  }
+
+  /** 登记付款：支持部分付款，付清后状态置 PAID */
+  async payPayable(id: string, dto: PayPayableDto, userId: string) {
+    const payable = await this.prisma.payable.findUnique({ where: { id } });
+    if (!payable) {
+      throw new NotFoundException('应付账款不存在');
+    }
+    if (payable.status === 'PAID') {
+      throw new BadRequestException('该应付账款已付清');
     }
 
-    const workOrders = salesOrder.productionOrders.flatMap(po => po.workOrders);
-    
-    let materialCost = 0;
-    let machiningCost = 0;
-    let outsourcingCost = 0;
-    let inspectionCost = 0;
-    let scrapCost = 0;
-
-    for (const workOrder of workOrders) {
-      const issueTraces = await this.prisma.materialIssueTrace.findMany({
-        where: { workOrderId: workOrder.id },
-      });
-      for (const trace of issueTraces) {
-        const lot = await this.prisma.materialLot.findUnique({
-          where: { id: trace.materialLotId },
-        });
-        if (lot) {
-          materialCost += Number(trace.quantity) * 100;
-        }
-      }
-      
-      machiningCost += Number(workOrder.completedQty) * 50;
-      
-      if (workOrder.defectQty > 0) {
-        scrapCost += workOrder.defectQty * 150;
-      }
+    const amount = Number(dto.amount);
+    if (!amount || amount <= 0) {
+      throw new BadRequestException('付款金额必须大于 0');
+    }
+    const outstanding = Number(payable.totalAmount) - Number(payable.paidAmount);
+    if (amount > outstanding + 1e-6) {
+      throw new BadRequestException(`付款金额超出未付余额 ${outstanding.toFixed(2)}`);
     }
 
-    const totalCost = materialCost + machiningCost + outsourcingCost + inspectionCost + scrapCost;
-    const salesAmount = Number(salesOrder.totalAmount);
-    const grossProfit = salesAmount - totalCost;
-    const grossMargin = salesAmount > 0 ? (grossProfit / salesAmount) * 100 : 0;
+    const paymentNo = await this.numberingService.generatePaymentNo();
+    const newPaid = Number((Number(payable.paidAmount) + amount).toFixed(2));
+    const newStatus = newPaid >= Number(payable.totalAmount) - 1e-6 ? 'PAID' : 'PARTIALLY_PAID';
 
-    const existingSummary = await this.prisma.salesOrderCostSummary.findUnique({
-      where: { salesOrderId },
-    });
-
-    if (existingSummary) {
-      await this.prisma.salesOrderCostSummary.update({
-        where: { salesOrderId },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.payment.create({
         data: {
-          materialCost,
-          outsourcingCost,
-          machiningCost,
-          inspectionCost,
-          scrapCost,
-          totalCost,
-          salesAmount,
-          grossProfit,
-          grossMargin,
-          calculatedAt: new Date(),
+          paymentNo,
+          payableId: id,
+          amount,
+          method: dto.method || '电汇',
+          remarks: dto.remarks,
         },
       });
-    } else {
-      await this.prisma.salesOrderCostSummary.create({
-        data: {
-          salesOrderId,
-          materialCost,
-          outsourcingCost,
-          machiningCost,
-          inspectionCost,
-          scrapCost,
-          totalCost,
-          salesAmount,
-          grossProfit,
-          grossMargin,
-        },
+      await tx.payable.update({
+        where: { id },
+        data: { paidAmount: newPaid, status: newStatus },
       });
-    }
+    });
 
     await this.auditService.log(
       userId,
-      'CALCULATE_COST',
-      'SalesOrderCostSummary',
-      salesOrderId,
-      null,
-      { salesOrderId, totalCost, grossProfit, grossMargin },
+      'PAY_PAYABLE',
+      'Payable',
+      id,
+      { paidAmount: Number(payable.paidAmount), status: payable.status },
+      { paymentNo, amount, method: dto.method || '电汇', status: newStatus },
     );
 
-    return {
-      salesOrderId,
-      materialCost,
-      machiningCost,
-      outsourcingCost,
-      inspectionCost,
-      scrapCost,
-      totalCost,
-      salesAmount,
-      grossProfit,
-      grossMargin: grossMargin.toFixed(2),
-    };
+    return this.findPayable(id);
   }
 
   async getFinancialReport(startDate?: string, endDate?: string) {
@@ -222,18 +232,19 @@ export class FinanceService {
       .filter(inv => inv.status === 'PAID')
       .reduce((sum, inv) => sum + Number(inv.amount), 0);
 
-    const costSummaries = await this.prisma.salesOrderCostSummary.findMany({});
-    const totalCost = costSummaries.reduce((sum, cs) => sum + Number(cs.totalCost), 0);
-    const totalProfit = costSummaries.reduce((sum, cs) => sum + Number(cs.grossProfit), 0);
+    const payables = await this.prisma.payable.findMany();
+    const totalPayable = payables.reduce((sum, p) => sum + Number(p.totalAmount), 0);
+    const totalPayablePaid = payables.reduce((sum, p) => sum + Number(p.paidAmount), 0);
 
     return {
       totalSales: totalSales.toFixed(2),
       totalInvoiced: totalInvoiced.toFixed(2),
       totalPaid: totalPaid.toFixed(2),
-      totalCost: totalCost.toFixed(2),
-      totalProfit: totalProfit.toFixed(2),
       invoiceCount: invoices.length,
       paidCount: invoices.filter(inv => inv.status === 'PAID').length,
+      totalPayable: totalPayable.toFixed(2),
+      totalPayablePaid: totalPayablePaid.toFixed(2),
+      totalPayableOutstanding: (totalPayable - totalPayablePaid).toFixed(2),
     };
   }
 }

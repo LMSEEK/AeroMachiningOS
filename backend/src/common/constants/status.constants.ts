@@ -1,0 +1,125 @@
+/**
+ * 业务状态契约唯一来源。
+ *
+ * 约定：
+ * - 数据库默认值、服务层状态流转、Dashboard 统计口径都必须引用本文件；
+ * - 禁止在业务代码中新增零散的状态字符串字面量；
+ * - 新增状态时同步更新对应 Prisma Schema 默认值与迁移。
+ */
+
+/** 工单状态 */
+export const WORK_ORDER_STATUS = {
+  CREATED: 'CREATED',
+  DISPATCHED: 'DISPATCHED',
+  RUNNING: 'RUNNING',
+  PAUSED: 'PAUSED',
+  QC_HOLD: 'QC_HOLD',
+  COMPLETED: 'COMPLETED',
+  SCRAPPED: 'SCRAPPED',
+  CANCELLED: 'CANCELLED',
+} as const;
+
+export type WorkOrderStatus = (typeof WORK_ORDER_STATUS)[keyof typeof WORK_ORDER_STATUS];
+
+/** 工单允许的状态迁移 */
+export const WORK_ORDER_TRANSITIONS: Record<string, string[]> = {
+  [WORK_ORDER_STATUS.CREATED]: [WORK_ORDER_STATUS.DISPATCHED, WORK_ORDER_STATUS.CANCELLED],
+  [WORK_ORDER_STATUS.DISPATCHED]: [WORK_ORDER_STATUS.RUNNING, WORK_ORDER_STATUS.CANCELLED],
+  [WORK_ORDER_STATUS.RUNNING]: [
+    WORK_ORDER_STATUS.PAUSED,
+    WORK_ORDER_STATUS.COMPLETED,
+    WORK_ORDER_STATUS.QC_HOLD,
+    WORK_ORDER_STATUS.SCRAPPED,
+  ],
+  [WORK_ORDER_STATUS.PAUSED]: [WORK_ORDER_STATUS.RUNNING, WORK_ORDER_STATUS.CANCELLED],
+  [WORK_ORDER_STATUS.QC_HOLD]: [
+    WORK_ORDER_STATUS.RUNNING,
+    WORK_ORDER_STATUS.COMPLETED,
+    WORK_ORDER_STATUS.CANCELLED,
+    WORK_ORDER_STATUS.SCRAPPED,
+  ],
+  [WORK_ORDER_STATUS.COMPLETED]: [],
+  [WORK_ORDER_STATUS.SCRAPPED]: [],
+  [WORK_ORDER_STATUS.CANCELLED]: [],
+};
+
+/** 工单是否允许从 from 迁移到 to */
+export function canTransitionWorkOrder(from: string, to: string): boolean {
+  const allowed = WORK_ORDER_TRANSITIONS[from] || [];
+  return allowed.includes(to);
+}
+
+/** 仍在制、需要计入“进行中工单”的状态 */
+export const WORK_ORDER_ACTIVE_STATUSES: string[] = [
+  WORK_ORDER_STATUS.CREATED,
+  WORK_ORDER_STATUS.DISPATCHED,
+  WORK_ORDER_STATUS.RUNNING,
+  WORK_ORDER_STATUS.PAUSED,
+  WORK_ORDER_STATUS.QC_HOLD,
+];
+
+/** 计入生产订单完工汇总的工单状态（取消不计入完工） */
+export const WORK_ORDER_COMPLETION_STATUSES: string[] = [
+  WORK_ORDER_STATUS.COMPLETED,
+  WORK_ORDER_STATUS.SCRAPPED,
+];
+
+/** 生产订单状态 */
+export const PRODUCTION_ORDER_STATUS = {
+  CREATED: 'CREATED',
+  RELEASED: 'RELEASED',
+  IN_PROGRESS: 'IN_PROGRESS',
+  COMPLETED: 'COMPLETED',
+  CANCELLED: 'CANCELLED',
+} as const;
+
+export type ProductionOrderStatus =
+  (typeof PRODUCTION_ORDER_STATUS)[keyof typeof PRODUCTION_ORDER_STATUS];
+
+/** 未结束、需要计入在制的生产订单状态 */
+export const PRODUCTION_ORDER_OPEN_STATUSES: string[] = [
+  PRODUCTION_ORDER_STATUS.CREATED,
+  PRODUCTION_ORDER_STATUS.RELEASED,
+  PRODUCTION_ORDER_STATUS.IN_PROGRESS,
+];
+
+/** 已结束的生产订单状态 */
+export const PRODUCTION_ORDER_CLOSED_STATUSES: string[] = [
+  PRODUCTION_ORDER_STATUS.COMPLETED,
+  PRODUCTION_ORDER_STATUS.CANCELLED,
+];
+
+/** 发货单状态 */
+export const SHIPMENT_STATUS = {
+  PREPARING: 'PREPARING',
+  READY: 'READY',
+  SHIPPED: 'SHIPPED',
+  SIGNED: 'SIGNED',
+} as const;
+
+export type ShipmentStatus = (typeof SHIPMENT_STATUS)[keyof typeof SHIPMENT_STATUS];
+
+/** 待发货（可放行、可发货）的发货单状态 */
+export const SHIPMENT_PENDING_STATUSES: string[] = [
+  SHIPMENT_STATUS.PREPARING,
+  SHIPMENT_STATUS.READY,
+];
+
+/** 销售订单状态 */
+export const SALES_ORDER_STATUS = {
+  CREATED: 'CREATED',
+  REVIEWING: 'REVIEWING',
+  RELEASED: 'RELEASED',
+  CLOSED: 'CLOSED',
+  CANCELLED: 'CANCELLED',
+} as const;
+
+export type SalesOrderStatus =
+  (typeof SALES_ORDER_STATUS)[keyof typeof SALES_ORDER_STATUS];
+
+/** 未关闭、需要计入“销售订单”统计的状态 */
+export const SALES_ORDER_OPEN_STATUSES: string[] = [
+  SALES_ORDER_STATUS.CREATED,
+  SALES_ORDER_STATUS.REVIEWING,
+  SALES_ORDER_STATUS.RELEASED,
+];
