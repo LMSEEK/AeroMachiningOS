@@ -101,9 +101,9 @@ const router = createRouter({
   routes,
 })
 
-router.beforeEach((to, from, next) => {
+export function authGuard(to: any, _from: any, next: any): void {
   const token = localStorage.getItem('access_token')
-  const requiresAuth = to.matched.some((record) => record.meta.requiresAuth !== false)
+  const requiresAuth = to.matched.some((record: any) => record.meta.requiresAuth !== false)
 
   if (requiresAuth && !token) {
     next('/login')
@@ -112,6 +112,8 @@ router.beforeEach((to, from, next) => {
   } else {
     next()
   }
-})
+}
+
+router.beforeEach(authGuard)
 
 export default router
