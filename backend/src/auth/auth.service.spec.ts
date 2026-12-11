@@ -61,6 +61,14 @@ describe('AuthService', () => {
       expect(result).not.toHaveProperty('passwordHash');
       expect(result.username).toBe('u');
     });
+
+    it('密码错误返回 null', async () => {
+      (bcrypt.compare as jest.Mock).mockResolvedValue(false);
+      const user = makeUser();
+      const prisma: any = { user: { findUnique: jest.fn().mockResolvedValue(user) } };
+      const { svc } = makeService(prisma);
+      expect(await svc.validateUser('u', 'bad')).toBeNull();
+    });
   });
 
   describe('login', () => {
@@ -138,6 +146,38 @@ describe('AuthService', () => {
         data: { failedLoginCount: 0, lockedUntil: null },
       }));
     });
+
+    it('登录清除 lockedUntil 但 failedLoginCount 已为 0 时走 lockedUntil 分支', async () => {
+      const user = makeUser({
+        failedLoginCount: 0,
+        lockedUntil: new Date(Date.now() - 1000),
+        roles: [{ role: { code: 'ADMIN', name: '管理员', permissions: [] } }],
+      });
+      const prisma: any = {
+        user: { findUnique: jest.fn().mockResolvedValue(user), update: jest.fn().mockResolvedValue({}) },
+        refreshToken: { create: jest.fn().mockResolvedValue({}) },
+      };
+      const { svc } = makeService(prisma);
+      await svc.login('u', 'p', '1.1.1.1');
+      expect(prisma.user.update).toHaveBeenCalledWith(expect.objectContaining({
+        data: { failedLoginCount: 0, lockedUntil: null },
+      }));
+    });
+
+    it('登录时 role.permissions 为 null 时 permissions 返回空数组', async () => {
+      const user = makeUser({
+        failedLoginCount: 0,
+        lockedUntil: null,
+        roles: [{ role: { code: 'VIEWER', name: '观察者', permissions: null } }],
+      });
+      const prisma: any = {
+        user: { findUnique: jest.fn().mockResolvedValue(user), update: jest.fn().mockResolvedValue({}) },
+        refreshToken: { create: jest.fn().mockResolvedValue({}) },
+      };
+      const { svc } = makeService(prisma);
+      const result = await svc.login('u', 'p', '1.1.1.1');
+      expect(result.user.permissions).toEqual([]);
+    });
   });
 
   describe('refresh', () => {
@@ -166,6 +206,19 @@ describe('AuthService', () => {
         data: { revokedAt: expect.any(Date) },
       }));
     });
+
+    it('刷新令牌时用户已禁用抛 UnauthorizedException', async () => {
+      const stored = { id: 'rt1', tokenHash: 'h', userId: 'u1', revokedAt: null, expiresAt: new Date(Date.now() + 60000) };
+      const prisma: any = {
+        refreshToken: {
+          findUnique: jest.fn().mockResolvedValue(stored),
+          update: jest.fn().mockResolvedValue({}),
+        },
+        user: { findUnique: jest.fn().mockResolvedValue(makeUser({ status: 'INACTIVE' })) },
+      };
+      const { svc } = makeService(prisma);
+      await expect(svc.refresh('tok')).rejects.toThrow(UnauthorizedException);
+    });
   });
 
   describe('logout', () => {
@@ -191,6 +244,25 @@ describe('AuthService', () => {
       const result = await svc.getProfile('u1');
       expect(result.username).toBe('u');
     });
+
+    it('返回包含权限列表', async () => {
+      const user = makeUser({
+        roles: [{
+          role: {
+            code: 'ADMIN', name: '管理员',
+            permissions: [
+              { permission: { name: 'user:read' } },
+              { permission: { name: 'user:write' } },
+              { permission: null },
+            ],
+          },
+        }],
+      });
+      const prisma: any = { user: { findUnique: jest.fn().mockResolvedValue(user) } };
+      const { svc } = makeService(prisma);
+      const result = await svc.getProfile('u1');
+      expect(result.permissions).toEqual(['user:read', 'user:write']);
+    });
   });
 
   describe('verifyToken', () => {
@@ -207,6 +279,22 @@ describe('AuthService', () => {
       const { svc } = makeService(prisma);
       const result = await svc.verifyToken('tok');
       expect(result.userId).toBe('u1');
+    });
+
+    it('校验成功但用户已禁用抛 UnauthorizedException', async () => {
+      const prisma: any = { user: { findUnique: jest.fn().mockResolvedValue(makeUser({ status: 'INACTIVE' })) } };
+      const { svc } = makeService(prisma);
+      await expect(svc.verifyToken('tok')).rejects.toThrow(UnauthorizedException);
+    });
+
+    it('校验成功但 role.permissions 为 null 时 permissions 返回空数组', async () => {
+      const user = makeUser({
+        roles: [{ role: { code: 'V', name: 'v', permissions: null } }],
+      });
+      const prisma: any = { user: { findUnique: jest.fn().mockResolvedValue(user) } };
+      const { svc } = makeService(prisma);
+      const result = await svc.verifyToken('tok');
+      expect(result.permissions).toEqual([]);
     });
   });
 });

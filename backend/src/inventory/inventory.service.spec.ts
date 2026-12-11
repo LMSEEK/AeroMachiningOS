@@ -71,6 +71,19 @@ describe('InventoryService', () => {
       expect(result.totalQuantity).toBe(10);
       expect(result.materialStats[0].materialCode).toBe('M1');
     });
+
+    it('groupBy 的 quantity 为 null 时回退 0', async () => {
+      const prisma: any = {
+        materialLot: {
+          findMany: jest.fn().mockResolvedValue([]),
+          groupBy: jest.fn().mockResolvedValue([{ materialId: 'm1', _sum: { quantity: null } }]),
+        },
+        material: { findUnique: jest.fn().mockResolvedValue({ id: 'm1', code: 'M1', name: '材料' }) },
+      };
+      const { svc } = makeService(prisma);
+      const result = await svc.getInventorySummary();
+      expect(result.materialStats[0].totalQuantity).toBe(0);
+    });
   });
 
   describe('issueLot', () => {
@@ -84,6 +97,15 @@ describe('InventoryService', () => {
       const prisma: any = { materialLot: { findUnique: jest.fn().mockResolvedValue({ id: 'lot1', status: 'HOLD' }) } };
       const { svc } = makeService(prisma);
       await expect(svc.issueLot('lot1', 1, undefined, 'u1')).rejects.toThrow('仅本库中在库批次');
+    });
+
+    it('出库数量为 0 或负数抛 BadRequestException', async () => {
+      const prisma: any = {
+        materialLot: { findUnique: jest.fn().mockResolvedValue({ id: 'lot1', status: 'INSTOCK', quantity: 5 }) },
+      };
+      const { svc } = makeService(prisma);
+      await expect(svc.issueLot('lot1', 0, undefined, 'u1')).rejects.toThrow('出库数量');
+      await expect(svc.issueLot('lot1', -3, undefined, 'u1')).rejects.toThrow('出库数量');
     });
 
     it('出库数量超出库存抛 BadRequestException', async () => {
@@ -110,9 +132,31 @@ describe('InventoryService', () => {
         data: expect.objectContaining({ quantity: 5 }),
       }));
     });
+
+    it('完全出库后批次置为 CONSUMED', async () => {
+      const prisma: any = {
+        materialLot: {
+          findUnique: jest.fn().mockResolvedValue({ id: 'lot1', status: 'INSTOCK', quantity: 3, location: 'A1' }),
+          update: jest.fn().mockResolvedValue({ id: 'lot1', quantity: 0 }),
+        },
+        inventoryTransaction: { create: jest.fn().mockResolvedValue({ id: 't1' }) },
+        $transaction: jest.fn((ops: any[]) => Promise.all(ops)),
+      };
+      const { svc } = makeService(prisma);
+      await svc.issueLot('lot1', 3, undefined, 'u1');
+      expect(prisma.materialLot.update).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({ status: 'CONSUMED' }),
+      }));
+    });
   });
 
   describe('returnLot', () => {
+    it('批次不存在抛 NotFoundException', async () => {
+      const prisma: any = { materialLot: { findUnique: jest.fn().mockResolvedValue(null) } };
+      const { svc } = makeService(prisma);
+      await expect(svc.returnLot('missing', 1, undefined, 'u1')).rejects.toThrow(NotFoundException);
+    });
+
     it('退库数量非正抛 BadRequestException', async () => {
       const prisma: any = {
         materialLot: { findUnique: jest.fn().mockResolvedValue({ id: 'lot1', quantity: 5 }) },
@@ -161,6 +205,12 @@ describe('InventoryService', () => {
       await expect(svc.changeLotStatus('lot1', 'HOLD', undefined, 'u1')).rejects.toThrow('必须填写原因');
     });
 
+    it('批次已处于目标状态抛 BadRequestException', async () => {
+      const prisma: any = { materialLot: { findUnique: jest.fn().mockResolvedValue({ id: 'lot1', status: 'HOLD' }) } };
+      const { svc } = makeService(prisma);
+      await expect(svc.changeLotStatus('lot1', 'HOLD', undefined, 'u1')).rejects.toThrow('已处于该状态');
+    });
+
     it('变更状态成功', async () => {
       const prisma: any = {
         materialLot: {
@@ -174,6 +224,22 @@ describe('InventoryService', () => {
       await svc.changeLotStatus('lot1', 'HOLD', '质量问题', 'u1');
       expect(prisma.materialLot.update).toHaveBeenCalledWith(expect.objectContaining({
         data: { status: 'HOLD' },
+      }));
+    });
+
+    it('从 HOLD 变更到 INSTOCK 且 reason 为空时 notes 不带原因后缀', async () => {
+      const prisma: any = {
+        materialLot: {
+          findUnique: jest.fn().mockResolvedValue({ id: 'lot1', status: 'HOLD', location: 'A1' }),
+          update: jest.fn().mockResolvedValue({ id: 'lot1', status: 'INSTOCK' }),
+        },
+        inventoryTransaction: { create: jest.fn().mockResolvedValue({ id: 't1' }) },
+        $transaction: jest.fn((ops: any[]) => Promise.all(ops)),
+      };
+      const { svc } = makeService(prisma);
+      await svc.changeLotStatus('lot1', 'INSTOCK', undefined, 'u1');
+      expect(prisma.inventoryTransaction.create).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({ notes: '状态变更 HOLD -> INSTOCK' }),
       }));
     });
   });
@@ -252,6 +318,67 @@ describe('InventoryService', () => {
       expect(findMany).toHaveBeenCalledWith(expect.objectContaining({
         where: { materialId: 'm1', status: 'INSTOCK' },
       }));
+    });
+  });
+
+  describe('getInventoryTransactions', () => {
+    it('同时按 lotId 和 type 过滤', async () => {
+      const findMany = jest.fn().mockResolvedValue([]);
+      const prisma: any = { inventoryTransaction: { findMany } };
+      const { svc } = makeService(prisma);
+      await svc.getInventoryTransactions('lot1', 'OUT');
+      expect(findMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: { materialLotId: 'lot1', type: 'OUT' },
+      }));
+    });
+  });
+
+  describe('createStocktake 边界场景', () => {
+    it('实盘数量归零后批次置为 CONSUMED', async () => {
+      const tx = {
+        stocktake: {
+          create: jest.fn().mockResolvedValue({ id: 'st1' }),
+          findUnique: jest.fn().mockResolvedValue({
+            id: 'st1', items: [{ id: 'si1', difference: -3 }],
+          }),
+        },
+        stocktakeItem: { create: jest.fn().mockResolvedValue({}) },
+        materialLot: { update: jest.fn().mockResolvedValue({}) },
+        inventoryTransaction: { create: jest.fn().mockResolvedValue({}) },
+      };
+      const prisma: any = {
+        materialLot: { findMany: jest.fn().mockResolvedValue([{ id: 'lot1', quantity: 3, location: 'A1', material: {} }]) },
+        $transaction: jest.fn(async (cb: any) => cb(tx)),
+      };
+      const { svc } = makeService(prisma);
+      await svc.createStocktake([{ lotId: 'lot1', actualQty: 0 }], '盘点归零', 'u1');
+      expect(tx.materialLot.update).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({ status: 'CONSUMED' }),
+      }));
+    });
+
+    it('stocktake.findUnique 返回 items=null 时 differences 走空数组分支', async () => {
+      const tx = {
+        stocktake: {
+          create: jest.fn().mockResolvedValue({ id: 'st1' }),
+          findUnique: jest.fn().mockResolvedValue({ id: 'st1', items: null }),
+        },
+        stocktakeItem: { create: jest.fn().mockResolvedValue({}) },
+        materialLot: { update: jest.fn().mockResolvedValue({}) },
+        inventoryTransaction: { create: jest.fn().mockResolvedValue({}) },
+      };
+      const prisma: any = {
+        materialLot: { findMany: jest.fn().mockResolvedValue([{ id: 'lot1', quantity: 5, location: 'A1', material: {} }]) },
+        $transaction: jest.fn(async (cb: any) => cb(tx)),
+      };
+      const { svc, auditService } = makeService(prisma);
+      const result = await svc.createStocktake([{ lotId: 'lot1', actualQty: 5 }], null, 'u1');
+      expect(result.id).toBe('st1');
+      // auditService.log 应该被调用，differenceCount 为 0
+      expect(auditService.log).toHaveBeenCalledWith(
+        'u1', 'STOCKTAKE_CONFIRM', 'Stocktake', 'st1', null,
+        expect.objectContaining({ differenceCount: 0 }),
+      );
     });
   });
 });

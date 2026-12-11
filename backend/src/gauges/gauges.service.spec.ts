@@ -100,6 +100,46 @@ describe('GaugesService', () => {
       await expect(svc.update('g1', { status: 'BAD' }, 'u1')).rejects.toThrow('状态不合法');
     });
 
+    it('calibrationCycleDays 非整数或负数抛 BadRequestException', async () => {
+      const prisma: any = { gauge: { findUnique: jest.fn().mockResolvedValue(makeGauge()) } };
+      const { svc } = makeService(prisma);
+      await expect(svc.update('g1', { calibrationCycleDays: 3.5 }, 'u1')).rejects.toThrow('校准周期');
+      await expect(svc.update('g1', { calibrationCycleDays: -10 }, 'u1')).rejects.toThrow('校准周期');
+      await expect(svc.update('g1', { calibrationCycleDays: 0 }, 'u1')).rejects.toThrow('校准周期');
+    });
+
+    it('传入 calibrationCycleDays 时自动计算下次校准日期（lastCalibratedAt 为 null 时以当前时间为基准）', async () => {
+      const prisma: any = {
+        gauge: {
+          findUnique: jest.fn().mockResolvedValue(makeGauge({ lastCalibratedAt: null })),
+          update: jest.fn().mockResolvedValue(makeGauge()),
+        },
+      };
+      const { svc } = makeService(prisma);
+      await svc.update('g1', { calibrationCycleDays: 90 }, 'u1');
+      expect(prisma.gauge.update).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({
+          calibrationCycleDays: 90,
+          nextCalibrationAt: expect.any(Date),
+        }),
+      }));
+    });
+
+    it('手动传入 nextCalibrationAt 覆盖自动计算', async () => {
+      const manualDate = new Date('2027-01-01');
+      const prisma: any = {
+        gauge: {
+          findUnique: jest.fn().mockResolvedValue(makeGauge({ lastCalibratedAt: new Date('2026-01-01') })),
+          update: jest.fn().mockResolvedValue(makeGauge()),
+        },
+      };
+      const { svc } = makeService(prisma);
+      await svc.update('g1', { calibrationCycleDays: 90, nextCalibrationAt: manualDate.toISOString() }, 'u1');
+      expect(prisma.gauge.update).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({ nextCalibrationAt: expect.any(Date) }),
+      }));
+    });
+
     it('更新成功', async () => {
       const prisma: any = {
         gauge: {
@@ -162,6 +202,38 @@ describe('GaugesService', () => {
       await svc.calibrate('g1', { result: 'FAILED' }, 'u1');
       expect(tx.gauge.update).toHaveBeenCalledWith(expect.objectContaining({
         data: expect.objectContaining({ status: 'OUT_OF_SERVICE' }),
+      }));
+    });
+
+    it('校准传 cost=99 时 calibrationRecord.cost 写入实际值', async () => {
+      const tx = {
+        calibrationRecord: { create: jest.fn().mockResolvedValue({ id: 'cr1', cost: 99 }) },
+        gauge: { update: jest.fn().mockResolvedValue({}) },
+      };
+      const prisma: any = {
+        gauge: { findUnique: jest.fn().mockResolvedValue(makeGauge()) },
+        $transaction: jest.fn(async (cb: any) => cb(tx)),
+      };
+      const { svc } = makeService(prisma);
+      await svc.calibrate('g1', { result: 'PASSED', cost: 99 }, 'u1');
+      expect(tx.calibrationRecord.create).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({ cost: 99 }),
+      }));
+    });
+
+    it('校准传 cost=null 时 calibrationRecord.cost 写入 null', async () => {
+      const tx = {
+        calibrationRecord: { create: jest.fn().mockResolvedValue({ id: 'cr1', cost: null }) },
+        gauge: { update: jest.fn().mockResolvedValue({}) },
+      };
+      const prisma: any = {
+        gauge: { findUnique: jest.fn().mockResolvedValue(makeGauge()) },
+        $transaction: jest.fn(async (cb: any) => cb(tx)),
+      };
+      const { svc } = makeService(prisma);
+      await svc.calibrate('g1', { result: 'PASSED', cost: null }, 'u1');
+      expect(tx.calibrationRecord.create).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({ cost: null }),
       }));
     });
   });

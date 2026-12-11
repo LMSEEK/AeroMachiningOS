@@ -115,4 +115,65 @@ describe('SpcService', () => {
 
     await expect(svc.getTrend('missing', {})).rejects.toThrow(NotFoundException);
   });
+
+  it('getCapability 带 from/to/operationNo/productRevisionId 查询参数', async () => {
+    const rows = Array.from({ length: 10 }, () =>
+      makeRow(subgroup, { upperLimit: 12, lowerLimit: 8 }),
+    );
+    const findMany = jest.fn().mockResolvedValue(rows);
+    const prisma: any = {
+      inspectionCharacteristicResult: { findMany },
+    };
+    const svc = new SpcService(prisma);
+    await svc.getCapability({
+      from: '2026-01-01',
+      to: '2026-12-31',
+      operationNo: 'OP20',
+      productRevisionId: 'rev1',
+    });
+    const where = findMany.mock.calls[0][0].where;
+    expect(where.inspectionRecord.inspectedAt.gte).toBeInstanceOf(Date);
+    expect(where.inspectionRecord.inspectedAt.lte).toBeInstanceOf(Date);
+    expect(where.characteristic.operationNo).toBe('OP20');
+    expect(where.characteristic.productRevisionId).toBe('rev1');
+  });
+
+  it('parseReadings 回退到 meanValue 再到 measuredValue', async () => {
+    const svc = new SpcService({} as any);
+    // meanValue fallback
+    const rows = [makeRow(subgroup, { upperLimit: 12, lowerLimit: 8 })];
+    rows[0].measuredValues = null;
+    rows[0].meanValue = 10.0;
+    const prisma: any = {
+      inspectionCharacteristicResult: { findMany: jest.fn().mockResolvedValue(rows) },
+    };
+    const svc2 = new SpcService(prisma);
+    const result = await svc2.getCapability({});
+    expect(result.items[0].sampleSize).toBe(1);
+  });
+
+  it('parseReadings JSON 解析失败时回退到 meanValue', async () => {
+    const rows = [makeRow(subgroup, { upperLimit: 12, lowerLimit: 8 })];
+    rows[0].measuredValues = 'NOT-JSON';
+    rows[0].meanValue = 10.0;
+    const prisma: any = {
+      inspectionCharacteristicResult: { findMany: jest.fn().mockResolvedValue(rows) },
+    };
+    const svc = new SpcService(prisma);
+    const result = await svc.getCapability({});
+    expect(result.items[0].sampleSize).toBe(1);
+  });
+
+  it('所有读数来源都不可用时样本数为 0', async () => {
+    const rows = [makeRow(subgroup, { upperLimit: 12, lowerLimit: 8 })];
+    rows[0].measuredValues = null;
+    rows[0].meanValue = null;
+    rows[0].measuredValue = null;
+    const prisma: any = {
+      inspectionCharacteristicResult: { findMany: jest.fn().mockResolvedValue(rows) },
+    };
+    const svc = new SpcService(prisma);
+    const result = await svc.getCapability({});
+    expect(result.items[0].sampleSize).toBe(0);
+  });
 });

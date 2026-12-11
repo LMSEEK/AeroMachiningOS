@@ -62,6 +62,39 @@ describe('ProcurementService', () => {
       const result = await svc.createPurchaseOrder({ supplierId: 'sup1' }, 'u1');
       expect(result.id).toBe('po1');
     });
+
+    it('带 requiredDate 创建采购订单', async () => {
+      const create = jest.fn().mockResolvedValue({ id: 'po1' });
+      const prisma: any = {
+        supplier: { findUnique: jest.fn().mockResolvedValue({ id: 'sup1', code: 'SUP1', status: 'ACTIVE' }) },
+        purchaseOrder: { create },
+      };
+      const { svc } = makeService(prisma);
+      await svc.createPurchaseOrder({ supplierId: 'sup1', requiredDate: '2026-12-31' }, 'u1');
+      expect(create.mock.calls[0][0].data.requiredDate).toBeInstanceOf(Date);
+    });
+  });
+
+  describe('findPurchaseOrders', () => {
+    it('按 status 过滤', async () => {
+      const findMany = jest.fn().mockResolvedValue([]);
+      const prisma: any = { purchaseOrder: { findMany } };
+      const { svc } = makeService(prisma);
+      await svc.findPurchaseOrders('APPROVED');
+      expect(findMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: { status: 'APPROVED' },
+      }));
+    });
+
+    it('不传 status 返回全部', async () => {
+      const findMany = jest.fn().mockResolvedValue([]);
+      const prisma: any = { purchaseOrder: { findMany } };
+      const { svc } = makeService(prisma);
+      await svc.findPurchaseOrders();
+      expect(findMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: {},
+      }));
+    });
   });
 
   describe('findPurchaseOrder / findByPoNo', () => {
@@ -254,6 +287,87 @@ describe('ProcurementService', () => {
       const result = await svc.receivePurchaseOrder('po1', [{ itemId: 'pi1', receivedQty: 5 }], 'u1');
       expect(tx.inspectionRecord.create).toHaveBeenCalled();
       expect(result.iqcLots.length).toBe(1);
+    });
+
+    it('收货数量为 0 抛 BadRequestException', async () => {
+      const prisma: any = {
+        purchaseOrder: { findUnique: jest.fn().mockResolvedValue(makePo()) },
+      };
+      const { svc } = makeService(prisma);
+      await expect(
+        svc.receivePurchaseOrder('po1', [{ itemId: 'pi1', receivedQty: 0 }], 'u1'),
+      ).rejects.toThrow('必须大于 0');
+    });
+
+    it('收货数量超出未收数量抛 BadRequestException', async () => {
+      const prisma: any = {
+        purchaseOrder: { findUnique: jest.fn().mockResolvedValue(makePo()) },
+      };
+      const { svc } = makeService(prisma);
+      await expect(
+        svc.receivePurchaseOrder('po1', [{ itemId: 'pi1', receivedQty: 999 }], 'u1'),
+      ).rejects.toThrow('超出未收数量');
+    });
+
+    it('sourceType 无效抛 BadRequestException', async () => {
+      const prisma: any = {
+        purchaseOrder: { findUnique: jest.fn().mockResolvedValue(makePo()) },
+      };
+      const { svc } = makeService(prisma);
+      await expect(
+        svc.receivePurchaseOrder('po1', [{ itemId: 'pi1', receivedQty: 1, sourceType: 'INVALID' }], 'u1'),
+      ).rejects.toThrow('来源类型无效');
+    });
+
+    it('cocType 无效抛 BadRequestException', async () => {
+      const po = makePo();
+      po.items[0].material.cocRequired = true;
+      const prisma: any = {
+        purchaseOrder: { findUnique: jest.fn().mockResolvedValue(po) },
+      };
+      const { svc } = makeService(prisma);
+      await expect(
+        svc.receivePurchaseOrder('po1', [{
+          itemId: 'pi1', receivedQty: 1, cocNo: 'COC-1', cocType: 'BAD',
+        }], 'u1'),
+      ).rejects.toThrow('证书类型');
+    });
+
+    it('带 CoC 证书完整收货路径', async () => {
+      const po = makePo();
+      po.items[0].material.cocRequired = true;
+      const tx = {
+        purchaseOrderItem: {
+          update: jest.fn().mockResolvedValue({}),
+          findMany: jest.fn().mockResolvedValue([{ receivedQty: 10, quantity: 10 }]),
+        },
+        materialLot: {
+          create: jest.fn().mockResolvedValue({ id: 'lot1', lotNo: 'M1-SUP1-0001', quantity: 5, status: 'PENDING', iqcRequired: true }),
+          update: jest.fn().mockResolvedValue({}),
+        },
+        inventoryTransaction: { create: jest.fn().mockResolvedValue({}) },
+        inspectionRecord: { create: jest.fn().mockResolvedValue({ id: 'ir1' }) },
+        purchaseOrder: { update: jest.fn().mockResolvedValue({}) },
+        payable: { create: jest.fn().mockResolvedValue({ id: 'ap1' }) },
+      };
+      const prisma: any = {
+        purchaseOrder: { findUnique: jest.fn().mockResolvedValue(po) },
+        payable: { findUnique: jest.fn().mockResolvedValue(null) },
+        $transaction: jest.fn(async (cb: any) => cb(tx)),
+      };
+      const { svc } = makeService(prisma);
+      await svc.receivePurchaseOrder('po1', [{
+        itemId: 'pi1', receivedQty: 5, cocNo: 'COC-2026-001', cocType: 'COC',
+        cocIssuer: 'SUP001', cocIssuedAt: '2026-12-01', sourceType: 'ORIGINAL_MANUFACTURER',
+        oemLotNo: 'LOT-A', countryOfOrigin: 'CN', dfarsApplicable: false,
+      }], 'u1');
+      expect(tx.materialLot.create).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({
+          certificates: {
+            create: expect.objectContaining({ certNo: 'COC-2026-001', certType: 'COC' }),
+          },
+        }),
+      }));
     });
   });
 });

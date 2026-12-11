@@ -33,6 +33,17 @@ describe('RfqService', () => {
       expect(numberingService.generateRfqNo).toHaveBeenCalled();
       expect(result.id).toBe('rfq1');
     });
+
+    it('带 requiredDate 创建时转为 Date', async () => {
+      const create = jest.fn().mockResolvedValue({ id: 'rfq1' });
+      const prisma: any = { rfq: { create } };
+      const { svc } = makeService(prisma);
+      await svc.create({
+        customerId: 'c1', subject: 's', productName: 'p', quantity: 10,
+        requiredDate: '2027-01-01',
+      }, 'u1');
+      expect(create.mock.calls[0][0].data.requiredDate).toBeInstanceOf(Date);
+    });
   });
 
   describe('findAll / findOne / findByRfqNo', () => {
@@ -68,6 +79,19 @@ describe('RfqService', () => {
       const { svc } = makeService(prisma);
       await svc.update('rfq1', { subject: 'new' }, 'u1');
       expect(prisma.rfq.update).toHaveBeenCalled();
+    });
+
+    it('更新时 requiredDate 有值转为 Date', async () => {
+      const update = jest.fn().mockResolvedValue(makeRfq());
+      const prisma: any = {
+        rfq: {
+          findUnique: jest.fn().mockResolvedValue(makeRfq()),
+          update,
+        },
+      };
+      const { svc } = makeService(prisma);
+      await svc.update('rfq1', { requiredDate: '2027-06-01' }, 'u1');
+      expect(update.mock.calls[0][0].data.requiredDate).toBeInstanceOf(Date);
     });
   });
 

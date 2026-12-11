@@ -90,4 +90,36 @@ describe('LoginRateLimitService', () => {
     const result = await svc.checkBlocked(undefined, 'admin');
     expect(result.blocked).toBe(true);
   });
+
+  it('配置无效值时 parsePositiveInt 走 fallback', async () => {
+    process.env.REDIS_URL = 'redis://localhost:6379';
+    const oldMax = process.env.LOGIN_MAX_ATTEMPTS;
+    const oldWin = process.env.LOGIN_WINDOW_SEC;
+    process.env.LOGIN_MAX_ATTEMPTS = 'abc';
+    process.env.LOGIN_WINDOW_SEC = '-10';
+    try {
+      const svc = new LoginRateLimitService();
+      await expect(svc.checkBlocked('1.1.1.1', 'admin')).resolves.toBeDefined();
+    } finally {
+      process.env.LOGIN_MAX_ATTEMPTS = oldMax;
+      process.env.LOGIN_WINDOW_SEC = oldWin;
+    }
+  });
+
+  it('阻断时 ttl > 0 直接返回 ttl 作为 retryAfterSec', async () => {
+    process.env.REDIS_URL = 'redis://localhost:6379';
+    const svc = new LoginRateLimitService();
+    jest.spyOn(mockRedis, 'ttl').mockResolvedValue(30);
+    for (let i = 0; i < 20; i++) await svc.recordFailure('1.1.1.1', 'admin');
+    const r = await svc.checkBlocked('1.1.1.1', 'admin');
+    expect(r.blocked).toBe(true);
+    expect(r.retryAfterSec).toBe(30);
+  });
+
+  it('onModuleDestroy 时 redis quit', async () => {
+    process.env.REDIS_URL = 'redis://localhost:6379';
+    const svc = new LoginRateLimitService();
+    await expect(svc.onModuleDestroy()).resolves.toBeUndefined();
+    expect(mockRedis.quit).toHaveBeenCalled();
+  });
 });

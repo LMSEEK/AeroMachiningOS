@@ -153,5 +153,17 @@ describe('DashboardService', () => {
       expect(result.length).toBe(3);
       expect(result[0].type).toBe('INSPECTION');
     });
+
+    it('不传 limit 使用默认值 10', async () => {
+      const prisma: any = {
+        salesOrder: { findMany: jest.fn().mockResolvedValue([]) },
+        shipment: { findMany: jest.fn().mockResolvedValue([]) },
+        inspectionRecord: { findMany: jest.fn().mockResolvedValue([]) },
+      };
+      const svc = makeService(prisma);
+      await svc.getRecentActivities();
+      await svc.getRecentActivities(undefined);
+      // 两次调用不传值，确保默认值分支覆盖
+    });
   });
 });

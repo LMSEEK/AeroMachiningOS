@@ -52,6 +52,20 @@ describe('SalesOrderService', () => {
       expect(numberingService.generateOrderNo).toHaveBeenCalledWith('C1');
       expect(result.id).toBe('so1');
     });
+
+    it('带 requiredDate 创建时转为 Date', async () => {
+      const create = jest.fn().mockResolvedValue({ id: 'so1' });
+      const prisma: any = {
+        customer: { findUnique: jest.fn().mockResolvedValue({ id: 'c1', code: 'C1' }) },
+        salesOrder: { create },
+      };
+      const { svc } = makeService(prisma);
+      await svc.create({
+        customerId: 'c1', quantity: 2, unitPrice: 10,
+        requiredDate: '2027-06-01',
+      }, 'u1');
+      expect(create.mock.calls[0][0].data.requiredDate).toBeInstanceOf(Date);
+    });
   });
 
   describe('findAll', () => {
@@ -105,6 +119,19 @@ describe('SalesOrderService', () => {
       expect(prisma.salesOrder.update).toHaveBeenCalledWith(expect.objectContaining({
         data: expect.objectContaining({ totalAmount: 60 }),
       }));
+    });
+
+    it('更新时 requiredDate 有值转为 Date', async () => {
+      const update = jest.fn().mockResolvedValue(makeSalesOrder());
+      const prisma: any = {
+        salesOrder: {
+          findUnique: jest.fn().mockResolvedValue(makeSalesOrder()),
+          update,
+        },
+      };
+      const { svc } = makeService(prisma);
+      await svc.update('so1', { requiredDate: '2027-06-01' }, 'u1');
+      expect(update.mock.calls[0][0].data.requiredDate).toBeInstanceOf(Date);
     });
   });
 
@@ -164,6 +191,34 @@ describe('SalesOrderService', () => {
       const result = await svc.releaseOrder('so1', 'u1');
       expect(result.productionGeneration.success).toBe(true);
       expect(result.productionGeneration.workOrders.length).toBe(1);
+    });
+
+    it('放行时 productId 为 null 时回退空字符串', async () => {
+      const so = makeSalesOrder({ productId: null, productionOrders: [] });
+      const routing = {
+        id: 'r1', routingNo: 'R-1', status: 'RELEASED',
+        operations: [{
+          id: 'op1', operationNo: '10', name: '车', sequenceNo: dec(10),
+          workCenter: 'WC1', standardHours: 1,
+        }],
+      };
+      const tx = {
+        productionOrder: { create: jest.fn().mockResolvedValue({ id: 'po1' }) },
+        workOrder: { create: jest.fn().mockResolvedValue({ id: 'wo1', operationNo: '10', workOrderNo: 'WO-1' }) },
+      };
+      const prisma: any = {
+        salesOrder: {
+          findUnique: jest.fn().mockResolvedValue({ ...so, productRevision: { routings: [routing] } }),
+          update: jest.fn().mockResolvedValue({}),
+        },
+        productCharacteristic: { findMany: jest.fn().mockResolvedValue([]) },
+        $transaction: jest.fn(async (cb: any) => cb(tx)),
+      };
+      const { svc } = makeService(prisma);
+      await svc.releaseOrder('so1', 'u1');
+      expect(tx.workOrder.create).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({ productId: '' }),
+      }));
     });
   });
 

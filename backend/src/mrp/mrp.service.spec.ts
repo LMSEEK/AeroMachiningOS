@@ -130,6 +130,44 @@ describe('MrpService', () => {
       const { svc } = makeService(prisma);
       await expect(svc.explodePreview('p1', 1)).rejects.toThrow('循环引用');
     });
+
+    it('BOM 条目 materialId 缺失或 material 为 null 时跳过', async () => {
+      const skipBom = jest.fn(() => [
+        {
+          quantity: dec(1), scrapRate: dec(0), leadTimeOffset: 0,
+          componentType: 'MATERIAL', materialId: null, childProductId: null,
+          material: null, unit: 'kg',
+        },
+      ]);
+      const prisma: any = {
+        product: { findUnique: jest.fn().mockResolvedValue({ id: 'p1', code: 'P1', name: 'P', makeLeadTimeDays: 5 }) },
+        productBOM: { findMany: skipBom },
+        materialLot: { findMany: jest.fn().mockResolvedValue([]) },
+        purchaseOrderItem: { findMany: jest.fn().mockResolvedValue([]) },
+      };
+      const { svc } = makeService(prisma);
+      const result = await svc.explodePreview('p1', 10, new Date('2026-12-31'), 'u1');
+      expect(result.materials.length).toBe(0);
+    });
+
+    it('leadTimeOffset 为 null 时回退到 0', async () => {
+      const bom = jest.fn(() => [
+        {
+          quantity: dec(1), scrapRate: dec(0), leadTimeOffset: null,
+          componentType: 'MATERIAL', materialId: 'm1', childProductId: null,
+          material: { id: 'm1', code: 'M1', name: '材料1', leadTimeDays: null }, unit: 'kg',
+        },
+      ]);
+      const prisma: any = {
+        product: { findUnique: jest.fn().mockResolvedValue({ id: 'p1', code: 'P1', name: 'P', makeLeadTimeDays: null }) },
+        productBOM: { findMany: bom },
+        materialLot: { findMany: jest.fn().mockResolvedValue([]) },
+        purchaseOrderItem: { findMany: jest.fn().mockResolvedValue([]) },
+      };
+      const { svc } = makeService(prisma);
+      const result = await svc.explodePreview('p1', 10, new Date('2026-12-31'), 'u1');
+      expect(result.materials.length).toBe(1);
+    });
   });
 
   describe('runFullMrp', () => {

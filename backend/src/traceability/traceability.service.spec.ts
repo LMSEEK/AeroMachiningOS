@@ -21,6 +21,7 @@ describe('TraceabilityService', () => {
     it('空关键字抛 BadRequestException', async () => {
       const svc = new TraceabilityService({} as any);
       await expect(svc.search('  ')).rejects.toThrow(BadRequestException);
+      await expect(svc.search(null as any)).rejects.toThrow(BadRequestException);
     });
 
     it('未匹配到任何实体抛 NotFoundException', async () => {
@@ -73,6 +74,60 @@ describe('TraceabilityService', () => {
       const result = await svc.search('SO-1');
       expect(result.query.matchedBy).toBe('SALES_ORDER');
     });
+
+    it('按产品序列号检索成功', async () => {
+      const productUnit = {
+        id: 'u1', serialNo: 'SN-1', workOrderId: 'wo1', productId: 'p1', shipmentItemId: null,
+      };
+      const prisma: any = {
+        ...composeMocks(),
+        productUnit: { findUnique: jest.fn().mockResolvedValue(productUnit) },
+        materialLot: {
+          findUnique: jest.fn().mockResolvedValue(null),
+          findMany: jest.fn().mockResolvedValue([]),
+        },
+        workOrder: {
+          findMany: jest.fn().mockResolvedValue([]),
+        },
+        product: { findUnique: jest.fn().mockResolvedValue({ id: 'p1', code: 'P1' }) },
+      };
+      const svc = new TraceabilityService(prisma);
+      const result = await svc.search('SN-1');
+      expect(result.query.matchedBy).toBe('SERIAL_NO');
+    });
+
+    it('按批次号检索成功', async () => {
+      const prisma: any = {
+        ...composeMocks(),
+        productUnit: { findUnique: jest.fn().mockResolvedValue(null) },
+        materialLot: {
+          findUnique: jest.fn().mockResolvedValue({ id: 'lot1' }),
+          findMany: jest.fn().mockResolvedValue([]),
+        },
+        workOrder: { findMany: jest.fn().mockResolvedValue([]) },
+      };
+      const svc = new TraceabilityService(prisma);
+      const result = await svc.search('LOT-001');
+      expect(result.query.matchedBy).toBe('LOT_NO');
+    });
+
+    it('按工单号检索成功', async () => {
+      const prisma: any = {
+        ...composeMocks(),
+        productUnit: { findUnique: jest.fn().mockResolvedValue(null) },
+        materialLot: {
+          findUnique: jest.fn().mockResolvedValue(null),
+          findMany: jest.fn().mockResolvedValue([]),
+        },
+        workOrder: {
+          findUnique: jest.fn().mockResolvedValue({ id: 'wo1' }),
+          findMany: jest.fn().mockResolvedValue([]),
+        },
+      };
+      const svc = new TraceabilityService(prisma);
+      const result = await svc.search('WO-1');
+      expect(result.query.matchedBy).toBe('WORK_ORDER');
+    });
   });
 
   describe('traceByLot', () => {
@@ -101,6 +156,7 @@ describe('TraceabilityService', () => {
     it('空炉批号抛 BadRequestException', async () => {
       const svc = new TraceabilityService({} as any);
       await expect(svc.traceByHeat(' ')).rejects.toThrow(BadRequestException);
+      await expect(svc.traceByHeat(null as any)).rejects.toThrow(BadRequestException);
     });
 
     it('未找到批次抛 NotFoundException', async () => {
@@ -143,12 +199,55 @@ describe('TraceabilityService', () => {
       const svc = new TraceabilityService(prisma);
       await expect(svc.traceBySalesOrder('SO-1')).rejects.toThrow(NotFoundException);
     });
+
+    it('按销售订单追溯成功 lotConsumptions 非空时展开批次', async () => {
+      const workOrder = {
+        id: 'wo1', materialLotId: 'lotA',
+        lotConsumptions: [{ materialLotId: 'lotB' }],
+        salesOrderId: 'so1', productionOrderId: null,
+      };
+      const prisma: any = {
+        ...composeMocks(),
+        salesOrder: {
+          findUnique: jest.fn().mockResolvedValue({ id: 'so1' }),
+          findMany: jest.fn().mockResolvedValue([]),
+        },
+        workOrder: { findMany: jest.fn().mockResolvedValue([workOrder]) },
+        materialLot: { findMany: jest.fn().mockResolvedValue([{ id: 'lotA' }, { id: 'lotB' }]) },
+      };
+      const svc = new TraceabilityService(prisma);
+      const result = await svc.traceBySalesOrder('SO-1');
+      expect(result.query.matchedBy).toBe('SALES_ORDER');
+      expect(prisma.materialLot.findMany).toHaveBeenCalled();
+    });
+
+    it('按销售订单追溯 workOrder lotConsumptions=null 且 materialLotId=null 时 uniqueLotIds 为空', async () => {
+      const workOrder = {
+        id: 'wo1', materialLotId: null, lotConsumptions: null,
+        salesOrderId: 'so1', productionOrderId: null,
+      };
+      const prisma: any = {
+        ...composeMocks(),
+        salesOrder: {
+          findUnique: jest.fn().mockResolvedValue({ id: 'so1' }),
+          findMany: jest.fn().mockResolvedValue([]),
+        },
+        workOrder: { findMany: jest.fn().mockResolvedValue([workOrder]) },
+        materialLot: { findMany: jest.fn().mockResolvedValue([]) },
+      };
+      const svc = new TraceabilityService(prisma);
+      const result = await svc.traceBySalesOrder('SO-1');
+      expect(result.lots).toEqual([]);
+      // materialLot.findMany 不应被调用（因为 uniqueLotIds 为空）
+      expect(prisma.materialLot.findMany).not.toHaveBeenCalled();
+    });
   });
 
   describe('traceBySerial', () => {
     it('空序列号抛 BadRequestException', async () => {
       const svc = new TraceabilityService({} as any);
       await expect(svc.traceBySerial(' ')).rejects.toThrow(BadRequestException);
+      await expect(svc.traceBySerial(null as any)).rejects.toThrow(BadRequestException);
     });
 
     it('未找到序列号抛 NotFoundException', async () => {
@@ -193,6 +292,60 @@ describe('TraceabilityService', () => {
       const result = await svc.traceBySerial('SN-1');
       expect(result.cocNo).toBe('COC-1');
       expect(result.unit.product.id).toBe('p1');
+    });
+
+    it('工单 lotConsumptions 为 null / 无批次时 lotIds 为空数组', async () => {
+      const workOrder = {
+        id: 'wo1', materialLotId: null, lotConsumptions: null,
+        salesOrderId: null, productionOrderId: null,
+      };
+      const prisma: any = {
+        ...composeMocks(),
+        workOrder: {
+          findUnique: jest.fn().mockResolvedValue({ id: 'wo1' }),
+          findMany: jest.fn().mockResolvedValue([workOrder]),
+        },
+        materialLot: { findMany: jest.fn().mockResolvedValue([]) },
+      };
+      const svc = new TraceabilityService(prisma);
+      const result = await svc.traceByWorkOrder('WO-NOLOT');
+      expect(result.lots).toEqual([]);
+    });
+
+    it('追溯结果中 inspection 有数据时触发 nonconformance 查询', async () => {
+      const workOrder = { id: 'wo1', materialLotId: null, lotConsumptions: [], salesOrderId: null, productionOrderId: null };
+      const prisma: any = {
+        ...composeMocks(),
+        workOrder: {
+          findUnique: jest.fn().mockResolvedValue({ id: 'wo1' }),
+          findMany: jest.fn().mockResolvedValue([workOrder]),
+        },
+        materialLot: { findMany: jest.fn().mockResolvedValue([]) },
+        inspectionRecord: { findMany: jest.fn().mockResolvedValue([{ id: 'ins1' }, { id: 'ins2' }]) },
+        nonconformance: { findMany: jest.fn().mockResolvedValue([{ id: 'nc1' }]) },
+      };
+      const svc = new TraceabilityService(prisma);
+      const result = await svc.traceByWorkOrder('WO-INS');
+      expect(result.inspections.length).toBe(2);
+      expect(result.nonconformances.length).toBe(1);
+      expect(prisma.nonconformance.findMany).toHaveBeenCalled();
+    });
+
+    it('追溯结果中 inspection 为空时 nonconformance 查询跳过', async () => {
+      const workOrder = { id: 'wo1', materialLotId: null, lotConsumptions: [], salesOrderId: null, productionOrderId: null };
+      const prisma: any = {
+        ...composeMocks(),
+        workOrder: {
+          findUnique: jest.fn().mockResolvedValue({ id: 'wo1' }),
+          findMany: jest.fn().mockResolvedValue([workOrder]),
+        },
+        materialLot: { findMany: jest.fn().mockResolvedValue([]) },
+        inspectionRecord: { findMany: jest.fn().mockResolvedValue([]) },
+      };
+      const svc = new TraceabilityService(prisma);
+      const result = await svc.traceByWorkOrder('WO-NO-INSPECTION');
+      expect(result.inspections).toEqual([]);
+      expect(result.nonconformances).toEqual([]);
     });
   });
 });

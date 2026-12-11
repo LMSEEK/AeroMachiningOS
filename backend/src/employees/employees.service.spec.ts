@@ -49,6 +49,13 @@ describe('EmployeesService', () => {
         where: { department: '生产', status: 'ACTIVE' },
       }));
     });
+
+    it('不传过滤参数返回全部', async () => {
+      const prisma: any = { employee: { findMany: jest.fn().mockResolvedValue([]) } };
+      const { svc } = makeService(prisma);
+      await svc.findAll();
+      expect(prisma.employee.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: {} }));
+    });
   });
 
   describe('findOne', () => {

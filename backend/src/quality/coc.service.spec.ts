@@ -234,5 +234,218 @@ describe('CocService', () => {
         where: { lotId: 'lot1', verified: true },
       }));
     });
+
+    it('findCertificates verified=false 过滤', async () => {
+      const findMany = jest.fn().mockResolvedValue([]);
+      const prisma: any = { materialCertificate: { findMany } };
+      const { svc } = makeService(prisma);
+      await svc.findCertificates(undefined, 'false');
+      expect(findMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: { verified: false },
+      }));
+    });
+
+    it('findSuspiciousReports 按 status 过滤', async () => {
+      const findMany = jest.fn().mockResolvedValue([]);
+      const prisma: any = { suspiciousPartReport: { findMany } };
+      const { svc } = makeService(prisma);
+      await svc.findSuspiciousReports('OPEN');
+      expect(findMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: { status: 'OPEN' },
+      }));
+    });
+  });
+
+  describe('verifyCertificate 边界分支', () => {
+    it('verified undefined 时默认取 true', async () => {
+      const prisma: any = {
+        materialCertificate: {
+          findUnique: jest.fn().mockResolvedValue({ id: 'cert1', verified: false }),
+          update: jest.fn().mockResolvedValue({ id: 'cert1' }),
+        },
+      };
+      const { svc } = makeService(prisma);
+      await svc.verifyCertificate('cert1', {}, 'u1');
+      expect(prisma.materialCertificate.update).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({ verified: true, verifiedBy: 'u1' }),
+      }));
+    });
+
+    it('remarks 有值时写入', async () => {
+      const prisma: any = {
+        materialCertificate: {
+          findUnique: jest.fn().mockResolvedValue({ id: 'cert1', verified: false }),
+          update: jest.fn().mockResolvedValue({ id: 'cert1' }),
+        },
+      };
+      const { svc } = makeService(prisma);
+      await svc.verifyCertificate('cert1', { verified: true, remarks: '已校验' }, 'u1');
+      expect(prisma.materialCertificate.update).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({ remarks: '已校验' }),
+      }));
+    });
+  });
+
+  describe('createCertificate 日期字段', () => {
+    it('issuedAt 和 validUntil 有值时转为 Date', async () => {
+      const prisma: any = {
+        materialLot: { findUnique: jest.fn().mockResolvedValue({ id: 'lot1', material: {} }) },
+        materialCertificate: {
+          create: jest.fn().mockResolvedValue({ id: 'cert1', certNo: 'C-1', certType: 'COC' }),
+          findMany: jest.fn().mockResolvedValue([{ id: 'cert1' }]),
+        },
+      };
+      const { svc } = makeService(prisma);
+      await svc.createCertificate(
+        { lotId: 'lot1', certNo: 'C-1', issuedAt: '2026-01-01', validUntil: '2027-01-01' },
+        'u1',
+      );
+      expect(prisma.materialCertificate.create).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({
+          issuedAt: expect.any(Date),
+          validUntil: expect.any(Date),
+        }),
+      }));
+    });
+  });
+
+  describe('closeSuspiciousReport RELEASE 放行完整路径', () => {
+    it('RELEASE 时 iqc 合格且有 CoC 证书则通过', async () => {
+      const tx = {
+        suspiciousPartReport: { update: jest.fn().mockResolvedValue({}) },
+        materialLot: { update: jest.fn().mockResolvedValue({}) },
+      };
+      const report = {
+        id: 'spr1', status: 'OPEN',
+        lot: {
+          id: 'lot1', suspicious: true,
+          iqcRequired: true, iqcStatus: 'PASSED',
+          material: { cocRequired: true },
+        },
+      };
+      const prisma: any = {
+        suspiciousPartReport: {
+          findUnique: jest.fn().mockResolvedValue(report),
+          findMany: jest.fn().mockResolvedValue([{ id: 'spr1' }]),
+        },
+        materialCertificate: {
+          findFirst: jest.fn().mockResolvedValue({ id: 'c1', certType: 'COC', verified: true }),
+        },
+        $transaction: jest.fn(async (cb: any) => cb(tx)),
+      };
+      const { svc } = makeService(prisma);
+      await svc.closeSuspiciousReport('spr1', { disposition: 'RELEASE' }, 'u1');
+      expect(tx.materialLot.update).toHaveBeenCalled();
+    });
+
+    it('RELEASE 时 iqcStatus 为 null 视为不合格抛 BadRequest', async () => {
+      const prisma: any = {
+        suspiciousPartReport: {
+          findUnique: jest.fn().mockResolvedValue({
+            id: 'spr1', status: 'OPEN',
+            lot: {
+              id: 'lot1', iqcRequired: true, iqcStatus: null,
+              material: { cocRequired: false },
+            },
+          }),
+        },
+      };
+      const { svc } = makeService(prisma);
+      await expect(
+        svc.closeSuspiciousReport('spr1', { disposition: 'RELEASE' }, 'u1'),
+      ).rejects.toThrow('来料检验尚未合格');
+    });
+
+    it('RELEASE 时 iqc 合格但无 CoC 证书抛 BadRequest', async () => {
+      const prisma: any = {
+        suspiciousPartReport: {
+          findUnique: jest.fn().mockResolvedValue({
+            id: 'spr1', status: 'OPEN',
+            lot: {
+              id: 'lot1', iqcRequired: true, iqcStatus: 'WAIVED',
+              material: { cocRequired: true },
+            },
+          }),
+        },
+        materialCertificate: { findFirst: jest.fn().mockResolvedValue(null) },
+      };
+      const { svc } = makeService(prisma);
+      await expect(
+        svc.closeSuspiciousReport('spr1', { disposition: 'RELEASE' }, 'u1'),
+      ).rejects.toThrow(/CoC/);
+    });
+
+    it('QUARANTINE 处置关闭报告', async () => {
+      const tx = {
+        suspiciousPartReport: { update: jest.fn().mockResolvedValue({}) },
+        materialLot: { update: jest.fn().mockResolvedValue({}) },
+      };
+      const prisma: any = {
+        suspiciousPartReport: {
+          findUnique: jest.fn().mockResolvedValue({
+            id: 'spr1', status: 'OPEN',
+            lot: { id: 'lot1', suspicious: true, iqcRequired: false, material: { cocRequired: false } },
+          }),
+          findMany: jest.fn().mockResolvedValue([{ id: 'spr1' }]),
+        },
+        $transaction: jest.fn(async (cb: any) => cb(tx)),
+      };
+      const { svc } = makeService(prisma);
+      await svc.closeSuspiciousReport('spr1', { disposition: 'QUARANTINE' }, 'u1');
+      expect(tx.materialLot.update).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({ status: 'QUARANTINE' }),
+      }));
+    });
+  });
+
+  describe('enrichUsers 用户名称增强', () => {
+    it('displayName 为 null 时 fallback 到 username', async () => {
+      const records = [
+        { id: 'cert1', verifiedBy: 'user_no_display' },
+      ];
+      const prisma: any = {
+        materialCertificate: { findMany: jest.fn().mockResolvedValue(records) },
+        user: {
+          findMany: jest.fn().mockResolvedValue([
+            { id: 'user_no_display', username: 'jack01', displayName: null },
+          ]),
+        },
+      };
+      const { svc } = makeService(prisma);
+      const result: any = await svc.findCertificates();
+      expect(result[0].verifiedByName).toBe('jack01');
+    });
+
+    it('displayName 有值时使用 displayName', async () => {
+      const records = [
+        { id: 'cert2', verifiedBy: 'user_with_display' },
+      ];
+      const prisma: any = {
+        materialCertificate: { findMany: jest.fn().mockResolvedValue(records) },
+        user: {
+          findMany: jest.fn().mockResolvedValue([
+            { id: 'user_with_display', username: 'john02', displayName: 'John Doe' },
+          ]),
+        },
+      };
+      const { svc } = makeService(prisma);
+      const result: any = await svc.findCertificates();
+      expect(result[0].verifiedByName).toBe('John Doe');
+    });
+
+    it('record 有字段但 userMap 找不到对应用户时 Name 为 null', async () => {
+      const records = [
+        { id: 'cert3', verifiedBy: 'ghost_user' },
+      ];
+      const prisma: any = {
+        materialCertificate: { findMany: jest.fn().mockResolvedValue(records) },
+        user: {
+          findMany: jest.fn().mockResolvedValue([]), // userMap 里没有 ghost_user
+        },
+      };
+      const { svc } = makeService(prisma);
+      const result: any = await svc.findCertificates();
+      expect(result[0].verifiedByName).toBeNull();
+    });
   });
 });

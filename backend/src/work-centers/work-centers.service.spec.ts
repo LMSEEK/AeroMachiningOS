@@ -102,6 +102,19 @@ describe('WorkCentersService', () => {
       await svc.update('wc1', { name: '新中心' }, 'u1');
       expect(prisma.workCenter.update).toHaveBeenCalled();
     });
+
+    it('dailyCapacityHours 为 0 或负数时抛 BadRequestException', async () => {
+      const prisma: any = {
+        workCenter: { findUnique: jest.fn().mockResolvedValue(makeWorkCenter()) },
+      };
+      const { svc } = makeService(prisma);
+      await expect(svc.update('wc1', { dailyCapacityHours: 0 }, 'u1')).rejects.toThrow(
+        BadRequestException,
+      );
+      await expect(svc.update('wc1', { dailyCapacityHours: -5 }, 'u1')).rejects.toThrow(
+        BadRequestException,
+      );
+    });
   });
 
   describe('deactivate', () => {
@@ -127,7 +140,7 @@ describe('WorkCentersService', () => {
   });
 
   describe('getCapacityLoad', () => {
-    it('统计工作中心负荷（含未建档中心）', async () => {
+    it('统计工作中心负荷（含未建档中心与未指定中心）', async () => {
       const prisma: any = {
         workCenter: {
           findMany: jest.fn().mockResolvedValue([
@@ -138,14 +151,15 @@ describe('WorkCentersService', () => {
           findMany: jest.fn().mockResolvedValue([
             { workCenter: 'WC1', plannedQty: dec(10), completedQty: dec(4), standardHours: dec(2) },
             { workCenter: 'UNKNOWN', plannedQty: dec(5), completedQty: dec(0), standardHours: null },
+            { workCenter: null, plannedQty: dec(3), completedQty: dec(0), standardHours: dec(1) },
           ]),
         },
       };
       const { svc } = makeService(prisma);
       const result = await svc.getCapacityLoad();
       expect(result.summary.workCenterCount).toBe(1);
-      expect(result.summary.openWorkOrderCount).toBe(2);
-      expect(result.items.length).toBe(2);
+      expect(result.summary.openWorkOrderCount).toBe(3);
+      expect(result.items.length).toBe(3);
     });
   });
 });

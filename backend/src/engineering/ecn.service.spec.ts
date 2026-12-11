@@ -25,6 +25,28 @@ function enrichMocks() {
 const CHANGE = { id: 'ecn1', status: 'DRAFT', changeType: 'DESIGN', items: [] };
 
 describe('EcnService', () => {
+  describe('findAll', () => {
+    it('按 status 和 productId 过滤', async () => {
+      const findMany = jest.fn().mockResolvedValue([]);
+      const prisma: any = { engineeringChange: { findMany }, ...enrichMocks() };
+      const { svc } = makeService(prisma);
+      await svc.findAll('DRAFT', 'p1');
+      expect(findMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: { status: 'DRAFT', productId: 'p1' },
+      }));
+    });
+
+    it('只传 status 过滤', async () => {
+      const findMany = jest.fn().mockResolvedValue([]);
+      const prisma: any = { engineeringChange: { findMany }, ...enrichMocks() };
+      const { svc } = makeService(prisma);
+      await svc.findAll('APPROVED');
+      expect(findMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: { status: 'APPROVED' },
+      }));
+    });
+  });
+
   describe('create', () => {
     it('无效变更类型抛 BadRequestException', async () => {
       const prisma: any = {};

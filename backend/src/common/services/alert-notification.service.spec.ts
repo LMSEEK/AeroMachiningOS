@@ -55,4 +55,18 @@ describe('AlertNotificationService', () => {
     await svc.notify('SLOW_REQUEST', 'second');
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
+
+  it('通知时带 detail 对象会序列化入文本', async () => {
+    process.env.ALERT_WEBHOOK_URL = 'https://example.com/hook';
+    process.env.ALERT_MIN_INTERVAL_SEC = '0';
+    const fetchMock = jest.fn().mockResolvedValue({ ok: true });
+    global.fetch = fetchMock as any;
+
+    const svc = new AlertNotificationService();
+    await expect(svc.notify('SLOW_REQUEST', 'test', { latency: 500 })).resolves.toBe(true);
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://example.com/hook',
+      expect.objectContaining({ body: expect.stringContaining('500') }),
+    );
+  });
 });

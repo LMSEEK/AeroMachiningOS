@@ -209,5 +209,82 @@ describe('QuoteService', () => {
       await svc.convertToSalesOrder('q1', 'u1');
       expect(prisma.rfq.update).not.toHaveBeenCalled();
     });
+
+    it('create 时传 validUntil 日期', async () => {
+      const prisma: any = {
+        rfq: {
+          findUnique: jest.fn().mockResolvedValue({ id: 'rfq1', customerId: 'c1' }),
+          update: jest.fn().mockResolvedValue({}),
+        },
+        quote: { create: jest.fn().mockResolvedValue({ id: 'q1', quoteNo: 'Q-001', totalAmount: 100 }) },
+      };
+      const { svc } = makeService(prisma);
+      const result = await svc.create({
+        rfqId: 'rfq1', quantity: 10, unitPrice: 10, validUntil: '2026-12-31',
+      } as any, 'u1');
+      expect(result.id).toBe('q1');
+      expect(prisma.quote.create).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({ validUntil: expect.any(Date) }),
+      }));
+    });
+
+    it('update 时显式传 unitPrice 和 quantity 覆盖 ?? 左分支 + unitPrice>0 分支', async () => {
+      const prisma: any = {
+        quote: {
+          findUnique: jest.fn().mockResolvedValue(makeQuote()),
+          update: jest.fn().mockResolvedValue(makeQuote()),
+        },
+      };
+      const { svc } = makeService(prisma);
+      // 显式传 quantity 和 unitPrice，确保 ?? 左分支（非 nullish）被触发
+      await svc.update('q1', { quantity: 7, unitPrice: 15 } as any, 'u1');
+      expect(prisma.quote.update).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({
+          quantity: 7,
+          unitPrice: 15,
+          totalAmount: expect.any(Number),
+        }),
+      }));
+    });
+
+    it('update 时传 validUntil 日期', async () => {
+      const prisma: any = {
+        quote: {
+          findUnique: jest.fn().mockResolvedValue(makeQuote()),
+          update: jest.fn().mockResolvedValue(makeQuote()),
+        },
+      };
+      const { svc } = makeService(prisma);
+      await svc.update('q1', { validUntil: '2026-12-31' } as any, 'u1');
+      expect(prisma.quote.update).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({ validUntil: expect.any(Date) }),
+      }));
+    });
+
+    it('submitQuote / approveQuote 报价不存在抛 NotFoundException', async () => {
+      const prisma: any = { quote: { findUnique: jest.fn().mockResolvedValue(null) } };
+      const { svc } = makeService(prisma);
+      await expect(svc.submitQuote('missing', 'u1')).rejects.toThrow('报价不存在');
+      await expect(svc.approveQuote('missing', 'u1')).rejects.toThrow('报价不存在');
+    });
+
+    it('convertToSalesOrder 传 requiredDate 覆盖参数', async () => {
+      const quote = makeQuote({
+        status: 'APPROVED',
+        salesOrders: [],
+        rfqId: 'rfq1',
+        rfq: { customerId: 'c1', customer: { code: 'C1' } },
+      });
+      const prisma: any = {
+        quote: { findUnique: jest.fn().mockResolvedValue(quote) },
+        salesOrder: { create: jest.fn().mockResolvedValue({ id: 'so1' }) },
+        rfq: { update: jest.fn().mockResolvedValue({}) },
+      };
+      const { svc } = makeService(prisma);
+      await svc.convertToSalesOrder('q1', 'u1', { requiredDate: '2027-01-15' } as any);
+      expect(prisma.salesOrder.create).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({ requiredDate: expect.any(Date) }),
+      }));
+    });
   });
 });

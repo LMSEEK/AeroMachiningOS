@@ -157,6 +157,27 @@ describe('StorageService 上传/下载/初始化', () => {
     expect(result.key.startsWith('badfolder/')).toBe(true);
   });
 
+  it('upload originalName 为空串时扩展名为空、contentType 空时回退默认值', async () => {
+    const svc = makeEnabledService();
+    const client = makeClient();
+    svc.client = client;
+
+    const result = await svc.upload(Buffer.from('x'), '', '', 'test');
+
+    expect(client.putObject).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.any(String),
+      expect.any(Buffer),
+      expect.any(Number),
+      expect.objectContaining({
+        'Content-Type': 'application/octet-stream',
+        'X-Amz-Meta-Original-Name': '',
+      }),
+    );
+    expect(result.contentType).toBe('application/octet-stream');
+    expect(result.key).not.toMatch(/\.[a-z]+$/);
+  });
+
   it('upload 文件夹全为非法字符时回退为 documents', async () => {
     const svc = makeEnabledService();
     const client = makeClient();

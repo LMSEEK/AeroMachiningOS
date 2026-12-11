@@ -222,4 +222,44 @@ describe('EquipmentService', () => {
       expect(tx.maintenancePlan.update).not.toHaveBeenCalled();
     });
   });
+
+  describe('update / delete 边界场景', () => {
+    it('update / delete 设备不存在抛 NotFoundException', async () => {
+      const prisma: any = { equipment: { findUnique: jest.fn().mockResolvedValue(null) } };
+      const { svc } = makeService(prisma);
+      await expect(svc.update('missing', {}, 'u1')).rejects.toThrow('设备不存在');
+      await expect(svc.delete('missing', 'u1')).rejects.toThrow('设备不存在');
+    });
+  });
+
+  describe('executeMaintenance 边界场景', () => {
+    it('hours 为负数抛 BadRequestException', async () => {
+      const prisma: any = { equipment: { findUnique: jest.fn().mockResolvedValue({ id: 'e1' }) } };
+      const { svc } = makeService(prisma);
+      await expect(svc.executeMaintenance('e1', { hours: -5 }, 'u1')).rejects.toThrow('不能为负数');
+    });
+
+    it('执行保养时传 performedAt 日期', async () => {
+      const tx = {
+        maintenanceRecord: { create: jest.fn().mockResolvedValue({ id: 'mr1' }) },
+        maintenancePlan: { update: jest.fn().mockResolvedValue({}) },
+        equipment: { update: jest.fn().mockResolvedValue({}) },
+      };
+      const prisma: any = {
+        equipment: { findUnique: jest.fn().mockResolvedValue({ id: 'e1' }) },
+        $transaction: jest.fn(async (cb: any) => cb(tx)),
+      };
+      const { svc } = makeService(prisma);
+      await svc.executeMaintenance('e1', { performedAt: '2026-12-10T08:00:00Z' }, 'u1');
+      expect(tx.maintenanceRecord.create).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({ performedAt: expect.any(Date) }),
+      }));
+    });
+
+    it('performedAt 格式错误抛 BadRequestException', async () => {
+      const prisma: any = { equipment: { findUnique: jest.fn().mockResolvedValue({ id: 'e1' }) } };
+      const { svc } = makeService(prisma);
+      await expect(svc.executeMaintenance('e1', { performedAt: 'not-a-date' }, 'u1')).rejects.toThrow('日期格式');
+    });
+  });
 });
