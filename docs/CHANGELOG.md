@@ -30,8 +30,8 @@
 - ~~ISS-007: Shipment CoC 自动生成逻辑~~ ✅ 已关闭（审查发现早已实现）
 - ~~Swagger DTO 装饰器继续补全（剩余 20+ Controller）~~ ✅ 32 Controller / 288 路由全覆盖
 - ~~Dashboard 核心指标增强~~ ✅ overdueShipments + WO breakdown + 前端 UI
+- ~~MinIO 文件随货~~ ✅ CoC Markdown 动态生成 + upload（MinIO 未配置时优雅跳过）
 - SPC 实时控制图（X-bar / R）
-- MinIO 文件随货
 - 邮件告警集成（SCAR 超期 / 量具校准到期）
 
 ---
