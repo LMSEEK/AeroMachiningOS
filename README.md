@@ -38,21 +38,21 @@
 
 ```mermaid
 graph LR
-    subgraph Frontend "Vue 3 · Vite · Element Plus"
+    subgraph Frontend
         A1[主布局 + 路由]
         A2[29 业务视图]
         A3[Pinia 状态]
     end
-    subgraph Backend "NestJS 10 · TypeScript"
+    subgraph Backend
         B1[Auth · JWT · RBAC · 限流]
         B2[32 REST Controllers]
         B3[Common 审计 · 签名 · 编号 · 门禁]
         B4[Prisma ORM · 65 Models]
     end
-    subgraph Data "PostgreSQL 16"
-        C[(aeromachining DB)]
+    subgraph Data
+        C[(PostgreSQL aeromachining DB)]
     end
-    subgraph Infra "Redis · MinIO"
+    subgraph Infra
         D[Redis 登录限流]
         E[MinIO 附件 / 证书]
     end
@@ -61,6 +61,10 @@ graph LR
     B2 --> B3 --> B4 --> C
     B1 -.->|可选| D
     B2 -.->|可选| E
+    style Frontend fill:#e3f2fd,stroke:#1976d2
+    style Backend  fill:#fce4ec,stroke:#c2185b
+    style Data     fill:#fff3e0,stroke:#ef6c00
+    style Infra    fill:#e8f5e9,stroke:#388e3c
 ```
 
 **Docker Compose 生产部署（6 服务）**：`postgres` · `redis` · `minio` · `minio-init` · `backend` · `web(nginx)`

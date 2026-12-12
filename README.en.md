@@ -38,21 +38,21 @@
 
 ```mermaid
 graph LR
-    subgraph Frontend "Vue 3 · Vite · Element Plus"
+    subgraph Frontend
         A1[MainLayout + Router]
         A2[29 business views]
         A3[Pinia store]
     end
-    subgraph Backend "NestJS 10 · TypeScript"
+    subgraph Backend
         B1[Auth · JWT · RBAC · rate limit]
         B2[32 REST Controllers]
-        B3[Common audit · signature · numbering · quality gate]
+        B3[Common audit · signature · numbering · gate]
         B4[Prisma ORM · 65 Models]
     end
-    subgraph Data "PostgreSQL 16"
-        C[(aeromachining DB)]
+    subgraph Data
+        C[(PostgreSQL aeromachining DB)]
     end
-    subgraph Infra "Redis · MinIO"
+    subgraph Infra
         D[Redis login throttle]
         E[MinIO attachments / certs]
     end
@@ -61,6 +61,10 @@ graph LR
     B2 --> B3 --> B4 --> C
     B1 -.->|optional| D
     B2 -.->|optional| E
+    style Frontend fill:#e3f2fd,stroke:#1976d2
+    style Backend  fill:#fce4ec,stroke:#c2185b
+    style Data     fill:#fff3e0,stroke:#ef6c00
+    style Infra    fill:#e8f5e9,stroke:#388e3c
 ```
 
 **Docker Compose production stack (6 services)**: `postgres` · `redis` · `minio` · `minio-init` · `backend` · `web(nginx)`
