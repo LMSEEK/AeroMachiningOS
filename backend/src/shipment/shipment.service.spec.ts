@@ -10,12 +10,17 @@ function makeService(prisma: any) {
   };
   const qualityGate = { getShipmentBlockers: jest.fn().mockResolvedValue([]) };
   const signatureService = { verify: jest.fn().mockResolvedValue({ username: 'tester' }) };
+  const storageService = {
+    upload: jest.fn().mockResolvedValue('shipments/test.pdf'),
+    getPresignedUrl: jest.fn().mockResolvedValue('http://localhost/file.pdf'),
+  };
   const svc = new ShipmentService(
     prisma as any,
     auditService as any,
     numberingService as any,
     qualityGate as any,
     signatureService as any,
+    storageService as any,
   );
   return { svc, auditService, numberingService, qualityGate, signatureService };
 }

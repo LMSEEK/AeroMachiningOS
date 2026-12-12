@@ -5,7 +5,7 @@ import { NumberingService } from '../common/services/numbering.service';
 import { QualityGateService } from '../common/services/quality-gate.service';
 import { SignatureService } from '../common/services/signature.service';
 import { StorageService } from '../storage/storage.service';
-import * as PDFDocument from 'pdfkit';
+import PDFDocument from 'pdfkit';
 import {
   SHIPMENT_STATUS,
   SHIPMENT_PENDING_STATUSES,
@@ -852,7 +852,7 @@ export class ShipmentService {
     if (remarks) { doc.moveDown(0.2); doc.font('Helvetica-Oblique').fontSize(10).text(`备注: ${remarks}`); doc.moveDown(0.2); }
 
     doc.font('Helvetica-Bold').fontSize(11).fillColor('#1a5'); doc.text('交付声明'); doc.moveDown(0.1); doc.fillColor('#000');
-    doc.font('Helvetica').fontSize(9.5').text('本证明所附产品符合订单要求的规格与质量标准，已通过公司内部质量体系（AS9100 / NADCAP）规定的全部必检项目。', 50, doc.y, { width: 495 });
+    doc.font('Helvetica').fontSize(9.5).text('本证明所附产品符合订单要求的规格与质量标准，已通过公司内部质量体系（AS9100 / NADCAP）规定的全部必检项目。', 50, doc.y, { width: 495 });
     doc.moveDown(0.5);
 
     if (inspections.length) { doc.font('Helvetica-Bold').fontSize(11).text('终检结果'); doc.moveDown(0.2); this.writeTable(doc, ['检验单号', '类型', '结果', '日期'], inspections.map(i => [i.inspectionNo, i.inspectionType, i.result, this.fmt(i.inspectedAt)])); }
