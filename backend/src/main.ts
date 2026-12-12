@@ -1,6 +1,7 @@
 import './config/env';
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe, Logger } from '@nestjs/common';
+import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AppModule } from './app.module';
 import { PrismaService } from './prisma/prisma.service';
 import { AllExceptionsFilter } from './common/filters/http-exception.filter';
@@ -9,6 +10,25 @@ import { RequestLoggingInterceptor } from './common/interceptors/request-logging
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
   const app = await NestFactory.create(AppModule);
+
+  // Swagger 文档：开发环境和生产环境均可访问，但生产环境可通过 DISABLE_SWAGGER=true 关闭
+  const disableSwagger = process.env.DISABLE_SWAGGER === 'true';
+  if (!disableSwagger) {
+    const config = new DocumentBuilder()
+      .setTitle('AeroMachiningOS API')
+      .setDescription(
+        '航空高精密机加工行业 ERP/MES 一体化系统 API 文档 — AS9100 / NADCAP 合规',
+      )
+      .setVersion('1.0.0')
+      .addBearerAuth(
+        { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
+        'Authorization',
+      )
+      .build();
+    const document = SwaggerModule.createDocument(app, config);
+    SwaggerModule.setup('api/docs', app, document);
+    logger.log('Swagger 文档已启用: /api/docs');
+  }
 
   const httpAdapter = app.getHttpAdapter();
   const instance = httpAdapter.getInstance();

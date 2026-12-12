@@ -2,7 +2,11 @@ import { Injectable, NotFoundException, BadRequestException } from '@nestjs/comm
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../common/services/audit.service';
 import { NumberingService } from '../common/services/numbering.service';
-import { SALES_ORDER_STATUS } from '../common/constants/status.constants';
+import {
+  SALES_ORDER_STATUS,
+  PRODUCTION_ORDER_STATUS,
+  WORK_ORDER_STATUS,
+} from '../common/constants/status.constants';
 
 export interface CreateSalesOrderDto {
   customerId: string;
@@ -279,7 +283,7 @@ export class SalesOrderService {
           productId: salesOrder.productId,
           productRevisionId: salesOrder.productRevisionId,
           plannedQty: salesOrder.quantity,
-          status: 'CREATED',
+          status: PRODUCTION_ORDER_STATUS.CREATED,
         },
       });
 
@@ -319,7 +323,7 @@ export class SalesOrderService {
           productId: salesOrder.productId,
           productRevisionId: salesOrder.productRevisionId,
           plannedQty: salesOrder.quantity,
-          status: 'CREATED',
+          status: PRODUCTION_ORDER_STATUS.CREATED,
         },
       });
 
@@ -352,7 +356,7 @@ export class SalesOrderService {
             quantity: salesOrder.quantity,
             plannedQty: salesOrder.quantity,
             isOutsourcing: operation.isOutsourcing ?? false,
-            status: 'CREATED',
+            status: WORK_ORDER_STATUS.CREATED,
           },
         });
 

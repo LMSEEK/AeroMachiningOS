@@ -5,9 +5,23 @@
 
 ---
 
-## Unreleased
+## Unreleased（→ v1.1.0）
 
-> 目前无待发变更。如有新变更请在合并到 main 前追加到本节。
+> 下一个版本：v1.1.0 — 2026-12-31，详见 [versions/v1.1.0/README.md](versions/v1.1.0/README.md)
+
+### ✅ 已提交（2026-12-12）
+
+- 📝 docs: 建立版本化文档体系（21 份新文档 + 9 份归档 + PR 模板）— commit `fb2d72b`
+- ✨ feat: 启用 Swagger / OpenAPI 端点 `/api/docs`（ISS-004）
+- 🛡️ ci: 新增 Docs Gate workflow（业务代码变更强制同步 CHANGELOG）
+
+### 🟡 待提交
+
+- ISS-006: MaterialLot.dfarsApplicable / suspicious 前端界面
+- ISS-007: Shipment CoC 自动生成逻辑
+- SPC 实时控制图
+- MinIO 文件随货
+- 邮件告警集成
 
 ---
 
