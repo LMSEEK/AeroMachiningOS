@@ -195,8 +195,9 @@ Open `http://localhost:5173` in your browser, Swagger at `http://localhost:3000/
 | Field | Value | Note |
 |-------|-------|------|
 | Username | `admin` | created by seed |
-| Initial password | `Admin@2026` (local seed resets) / auto-generated (production when unset) | change after first login |
-| Role | Full permissions ("System Administrator" in RBAC) | |
+| Initial password | **Dev**: set in `backend/.env` as `ADMIN_INITIAL_PASSWORD` (applied on first `prisma db seed`). **Production**: leave blank and a random password is generated and printed to the backend log. | change after first login |
+
+> ⚠️ **Never hardcode real passwords in public repositories or docs.** All sensitive values must be injected via `.env` or Docker secrets.
 
 ---
 
