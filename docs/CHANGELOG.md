@@ -32,8 +32,8 @@
 - ~~Swagger DTO 装饰器继续补全（剩余 20+ Controller）~~ ✅ 32 Controller / 288 路由全覆盖
 - ~~Dashboard 核心指标增强~~ ✅ overdueShipments + WO breakdown + 前端 UI
 - ~~MinIO 文件随货~~ ✅ CoC Markdown 动态生成 + upload（MinIO 未配置时优雅跳过）
-- SPC 实时控制图（X-bar / R）
-- 邮件告警集成（SCAR 超期 / 量具校准到期）
+- ~~SPC 实时控制图（X-bar / R）~~ ✅ 已完成：后端 `/quality/spc/capability` + `/quality/spc/trend`，前端 Quality 页「SPC 过程能力」含 X̄ 控制图 + R 控制图
+- 邮件告警集成（SCAR 超期 / 量具校准到期）— ⬜ 暂缓（方案已设计，代码未实施）
 
 ---
 
