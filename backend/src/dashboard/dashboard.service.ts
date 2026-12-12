@@ -5,6 +5,7 @@ import {
   WORK_ORDER_ACTIVE_STATUSES,
   SHIPMENT_PENDING_STATUSES,
   PRODUCTION_ORDER_CLOSED_STATUSES,
+  WORK_ORDER_STATUS,
 } from '../common/constants/status.constants';
 
 @Injectable()
@@ -21,6 +22,7 @@ export class DashboardService {
       pendingShipments,
       pendingInspections,
       productionOrderCount,
+      overdueShipments,
     ] = await Promise.all([
       this.prisma.customer.count({ where: { status: 'ACTIVE' } }),
       this.prisma.salesOrder.count({ where: { status: { in: SALES_ORDER_OPEN_STATUSES } } }),
@@ -28,6 +30,13 @@ export class DashboardService {
       this.prisma.shipment.count({ where: { status: { in: SHIPMENT_PENDING_STATUSES } } }),
       this.prisma.inspectionRecord.count({ where: { result: 'PENDING' } }),
       this.prisma.productionOrder.count({ where: { status: { notIn: PRODUCTION_ORDER_CLOSED_STATUSES } } }),
+      // 逾期发货：待发货状态 + 关联 SO 的 requiredDate < 今天
+      this.prisma.shipment.count({
+        where: {
+          status: { in: SHIPMENT_PENDING_STATUSES },
+          salesOrder: { requiredDate: { lt: today } },
+        },
+      }),
     ]);
 
     return {
@@ -37,7 +46,23 @@ export class DashboardService {
       activeWorkOrders,
       pendingShipments,
       pendingInspections,
+      overdueShipments,
     };
+  }
+
+  /** WorkOrder 按状态分组统计（用于 Dashboard 可视化） */
+  async getWorkOrderBreakdown() {
+    const counts = await this.prisma.workOrder.groupBy({
+      by: ['status'],
+      _count: { status: true },
+    });
+    // 补齐可能缺失的状态，保证前端能渲染完整分组
+    const allStatuses = Object.values(WORK_ORDER_STATUS);
+    const map: Record<string, number> = {};
+    for (const row of counts) {
+      map[row.status] = row._count.status || 0;
+    }
+    return allStatuses.map(s => ({ status: s, count: map[s] || 0 }));
   }
 
   async getProductionStats() {

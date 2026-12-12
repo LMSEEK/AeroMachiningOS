@@ -470,6 +470,8 @@ export const dashboardApi = {
   stats: () => api.get('/dashboard/stats'),
   production: () => api.get('/dashboard/production'),
   quality: () => api.get('/dashboard/quality'),
+  inventory: () => api.get('/dashboard/inventory'),
+  workOrderBreakdown: () => api.get('/dashboard/workorder-breakdown'),
   recentActivities: (limit?: number) => api.get('/dashboard/recent-activities', { params: { limit } }),
 }
 

@@ -46,4 +46,10 @@ export class DashboardController {
   async getRecentActivitiesWithLimit(@Query('limit') limit?: number) {
     return this.dashboardService.getRecentActivities(limit || 10);
   }
+
+  /** WorkOrder 按状态分组统计 */
+  @Get('workorder-breakdown')
+  async getWorkOrderBreakdown() {
+    return this.dashboardService.getWorkOrderBreakdown();
+  }
 }

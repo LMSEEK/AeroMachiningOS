@@ -35,12 +35,26 @@
         </el-card>
       </el-col>
       <el-col :span="6">
-        <el-card shadow="hover">
+        <el-card shadow="hover" :class="{ 'overdue-card': stats.overdueShipments > 0 }">
           <div class="stat-card">
-            <el-icon class="stat-icon" color="#F56C6C"><Van /></el-icon>
+            <el-icon class="stat-icon" :color="stats.overdueShipments > 0 ? '#F56C6C' : '#409EFF'"><Van /></el-icon>
             <div class="stat-content">
               <div class="stat-value">{{ stats.pendingShipments || 0 }}</div>
               <div class="stat-label">待发货</div>
+            </div>
+          </div>
+          <div v-if="stats.overdueShipments > 0" class="overdue-badge">
+            ⚠️ 逾期 {{ stats.overdueShipments }}
+          </div>
+        </el-card>
+      </el-col>
+      <el-col :span="6">
+        <el-card shadow="hover">
+          <div class="stat-card">
+            <el-icon class="stat-icon" color="#F56C6C"><Warning /></el-icon>
+            <div class="stat-content">
+              <div class="stat-value">{{ stats.pendingInspections || 0 }}</div>
+              <div class="stat-label">待检验</div>
             </div>
           </div>
         </el-card>
@@ -110,8 +124,20 @@
                 </div>
               </el-col>
             </el-row>
+            <el-divider />
+            <div class="wo-breakdown">
+              <div class="wo-breakdown-title">工单状态分布</div>
+              <div class="wo-breakdown-grid">
+                <div v-for="item in woBreakdown" :key="item.status" class="wo-breakdown-item">
+                  <span
+                    class="wo-breakdown-count"
+                    :style="{ color: WO_STATUS_LABELS[item.status]?.color || '#666' }"
+                  >{{ item.count }}</span>
+                  <span class="wo-breakdown-label">{{ WO_STATUS_LABELS[item.status]?.label || item.status }}</span>
+                </div>
+              </div>
+            </div>
           </div>
-        </el-card>
       </el-col>
       <el-col :span="8">
         <el-card>
@@ -192,6 +218,12 @@ interface Stats {
   activeWorkOrders: number
   pendingShipments: number
   pendingInspections: number
+  overdueShipments: number
+}
+
+interface WoBreakdown {
+  status: string
+  count: number
 }
 
 interface ProductionStats {
@@ -226,7 +258,20 @@ const stats = ref<Stats>({
   activeWorkOrders: 0,
   pendingShipments: 0,
   pendingInspections: 0,
+  overdueShipments: 0,
 })
+const woBreakdown = ref<WoBreakdown[]>([])
+
+const WO_STATUS_LABELS: Record<string, { label: string; color: string }> = {
+  CREATED: { label: '已创建', color: '#909399' },
+  DISPATCHED: { label: '已派工', color: '#409EFF' },
+  RUNNING: { label: '生产中', color: '#67C23A' },
+  PAUSED: { label: '暂停', color: '#E6A23C' },
+  QC_HOLD: { label: '质量冻结', color: '#F56C6C' },
+  COMPLETED: { label: '已完工', color: '#67C23A' },
+  SCRAPPED: { label: '已报废', color: '#909399' },
+  CANCELLED: { label: '已取消', color: '#C0C4CC' },
+}
 const productionStats = ref<ProductionStats>({
   totalPlanned: 0,
   totalCompleted: 0,
@@ -278,16 +323,18 @@ function formatTime(time: string) {
 
 async function fetchData() {
   try {
-    const [statsRes, productionRes, qualityRes, activitiesRes] = await Promise.all([
+    const [statsRes, productionRes, qualityRes, activitiesRes, woRes] = await Promise.all([
       dashboardApi.stats(),
       dashboardApi.production(),
       dashboardApi.quality(),
       dashboardApi.recentActivities(10),
+      dashboardApi.workOrderBreakdown(),
     ])
     stats.value = statsRes.data
     productionStats.value = productionRes.data
     qualityStats.value = qualityRes.data
     activities.value = activitiesRes.data
+    woBreakdown.value = woRes.data || []
   } catch (error) {
     console.error('Failed to fetch dashboard data:', error)
   }
@@ -404,5 +451,46 @@ onMounted(() => {
 }
 .activity-row {
   margin-bottom: 20px;
+}
+.overdue-card {
+  border: 2px solid #F56C6C;
+}
+.overdue-badge {
+  margin-top: 8px;
+  font-size: 12px;
+  color: #F56C6C;
+  font-weight: bold;
+}
+.wo-breakdown {
+  padding: 5px 0;
+}
+.wo-breakdown-title {
+  font-size: 14px;
+  color: #666;
+  margin-bottom: 10px;
+  font-weight: bold;
+}
+.wo-breakdown-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+.wo-breakdown-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 8px;
+  background: #f8f9fa;
+  border-radius: 6px;
+}
+.wo-breakdown-count {
+  font-size: 20px;
+  font-weight: bold;
+  line-height: 1;
+}
+.wo-breakdown-label {
+  font-size: 12px;
+  color: #999;
+  margin-top: 4px;
 }
 </style>
