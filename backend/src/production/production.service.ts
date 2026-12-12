@@ -323,7 +323,7 @@ export class ProductionService {
     if (!workOrder) {
       throw new NotFoundException('工单不存在');
     }
-    if (!canTransitionWorkOrder(workOrder.status, 'DISPATCHED')) {
+    if (!canTransitionWorkOrder(workOrder.status, WORK_ORDER_STATUS.DISPATCHED)) {
       throw new BadRequestException(`当前状态 ${workOrder.status} 不允许派工`);
     }
 
@@ -354,7 +354,7 @@ export class ProductionService {
     if (!workOrder) {
       throw new NotFoundException('工单不存在');
     }
-    if (!canTransitionWorkOrder(workOrder.status, 'RUNNING')) {
+    if (!canTransitionWorkOrder(workOrder.status, WORK_ORDER_STATUS.RUNNING)) {
       throw new BadRequestException(`当前状态 ${workOrder.status} 不允许开工`);
     }
 
@@ -380,7 +380,7 @@ export class ProductionService {
     if (!workOrder) {
       throw new NotFoundException('工单不存在');
     }
-    if (!canTransitionWorkOrder(workOrder.status, 'PAUSED')) {
+    if (!canTransitionWorkOrder(workOrder.status, WORK_ORDER_STATUS.PAUSED)) {
       throw new BadRequestException(`当前状态 ${workOrder.status} 不允许暂停`);
     }
 
@@ -406,7 +406,7 @@ export class ProductionService {
     if (!workOrder) {
       throw new NotFoundException('工单不存在');
     }
-    if (!canTransitionWorkOrder(workOrder.status, 'RUNNING')) {
+    if (!canTransitionWorkOrder(workOrder.status, WORK_ORDER_STATUS.RUNNING)) {
       throw new BadRequestException(`当前状态 ${workOrder.status} 不允许恢复`);
     }
 
@@ -432,7 +432,7 @@ export class ProductionService {
     if (!workOrder) {
       throw new NotFoundException('工单不存在');
     }
-    if (!canTransitionWorkOrder(workOrder.status, 'QC_HOLD')) {
+    if (!canTransitionWorkOrder(workOrder.status, WORK_ORDER_STATUS.QC_HOLD)) {
       throw new BadRequestException(`当前状态 ${workOrder.status} 不允许冻结`);
     }
 
@@ -458,7 +458,7 @@ export class ProductionService {
     if (!workOrder) {
       throw new NotFoundException('工单不存在');
     }
-    if (!canTransitionWorkOrder(workOrder.status, 'RUNNING')) {
+    if (!canTransitionWorkOrder(workOrder.status, WORK_ORDER_STATUS.RUNNING)) {
       throw new BadRequestException(`当前状态 ${workOrder.status} 不允许解除冻结`);
     }
 
@@ -658,7 +658,7 @@ export class ProductionService {
     if (!workOrder) {
       throw new NotFoundException('工单不存在');
     }
-    if (!canTransitionWorkOrder(workOrder.status, 'COMPLETED')) {
+    if (!canTransitionWorkOrder(workOrder.status, WORK_ORDER_STATUS.COMPLETED)) {
       throw new BadRequestException(`当前状态 ${workOrder.status} 不允许完工`);
     }
 
@@ -728,7 +728,7 @@ export class ProductionService {
     if (!workOrder) {
       throw new NotFoundException('工单不存在');
     }
-    if (!canTransitionWorkOrder(workOrder.status, 'SCRAPPED')) {
+    if (!canTransitionWorkOrder(workOrder.status, WORK_ORDER_STATUS.SCRAPPED)) {
       throw new BadRequestException(`当前状态 ${workOrder.status} 不允许报废`);
     }
 
@@ -754,7 +754,7 @@ export class ProductionService {
     if (!workOrder) {
       throw new NotFoundException('工单不存在');
     }
-    if (!canTransitionWorkOrder(workOrder.status, 'CANCELLED')) {
+    if (!canTransitionWorkOrder(workOrder.status, WORK_ORDER_STATUS.CANCELLED)) {
       throw new BadRequestException(`当前状态 ${workOrder.status} 不允许取消`);
     }
 

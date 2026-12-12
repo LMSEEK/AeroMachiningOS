@@ -38,6 +38,14 @@
               <el-option label="隔离 QUARANTINE" value="QUARANTINE" />
               <el-option label="已消耗 CONSUMED" value="CONSUMED" />
             </el-select>
+            <el-select v-model="suspiciousFilter" placeholder="假冒件筛选" clearable style="width: 130px" @change="fetchData">
+              <el-option label="有嫌疑" value="true" />
+              <el-option label="已排除" value="false" />
+            </el-select>
+            <el-select v-model="dfarsFilter" placeholder="DFARS" clearable style="width: 120px" @change="fetchData">
+              <el-option label="适用 DFARS" value="true" />
+              <el-option label="不适用" value="false" />
+            </el-select>
             <el-button @click="openStocktakes">盘点记录</el-button>
             <el-button type="primary" @click="openStocktake">库存盘点</el-button>
             <el-button @click="fetchData" :loading="loading">刷新</el-button>
@@ -59,6 +67,13 @@
         <el-table-column label="炉批号" width="160">
           <template #default="{ row }">
             <el-tag v-if="row.heatNo" type="warning" size="small">{{ row.heatNo }}</el-tag>
+            <span v-else class="sub-text">-</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="风险标记" width="160">
+          <template #default="{ row }">
+            <el-tag v-if="row.suspicious" type="danger" size="small">假冒件嫌疑</el-tag>
+            <el-tag v-else-if="row.dfarsApplicable" type="warning" size="small">DFARS 适用</el-tag>
             <span v-else class="sub-text">-</span>
           </template>
         </el-table-column>
@@ -396,6 +411,8 @@ import type { MaterialLot } from '../../types'
 
 const loading = ref(false)
 const statusFilter = ref('')
+const suspiciousFilter = ref('')
+const dfarsFilter = ref('')
 const tableData = ref<MaterialLot[]>([])
 const summary = reactive({
   totalQuantity: 0,
@@ -762,8 +779,12 @@ function formatTime(value?: string) {
 async function fetchData() {
   loading.value = true
   try {
+    const params: any = {}
+    if (statusFilter.value) params.status = statusFilter.value
+    if (suspiciousFilter.value) params.suspicious = suspiciousFilter.value
+    if (dfarsFilter.value) params.dfarsApplicable = dfarsFilter.value
     const [lotsRes, summaryRes] = await Promise.all([
-      inventoryApi.findLots(statusFilter.value ? { status: statusFilter.value } : undefined),
+      inventoryApi.findLots(Object.keys(params).length > 0 ? params : undefined),
       inventoryApi.summary(),
     ])
     tableData.value = lotsRes.data

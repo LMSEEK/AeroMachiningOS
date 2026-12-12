@@ -60,10 +60,21 @@ export class InventoryService {
     return lot;
   }
 
-  async findLots(materialId?: string, status?: string) {
+  async findLots(
+    materialId?: string,
+    status?: string,
+    suspiciousStr?: string,
+    dfarsStr?: string,
+  ) {
     const where: any = {};
     if (materialId) where.materialId = materialId;
     if (status) where.status = status;
+    // 假冒件嫌疑筛选：'true' → 有嫌疑，'false' → 已排除，其他值或不传 → 不过滤
+    if (suspiciousStr === 'true') where.suspicious = true;
+    else if (suspiciousStr === 'false') where.suspicious = false;
+    // DFARS 特殊金属筛选
+    if (dfarsStr === 'true') where.dfarsApplicable = true;
+    else if (dfarsStr === 'false') where.dfarsApplicable = false;
 
     return this.prisma.materialLot.findMany({
       where,

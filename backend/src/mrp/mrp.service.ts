@@ -1,6 +1,7 @@
 import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../common/services/audit.service';
+import { PRODUCTION_ORDER_OPEN_STATUSES } from '../common/constants/status.constants';
 
 // ─────────────────────────────────────────────
 // 类型定义
@@ -104,7 +105,6 @@ export interface MrpRunResult {
 }
 
 const OPEN_PO_EXCLUDE = ['RECEIVED', 'CANCELLED'];
-const OPEN_PRODUCTION_EXCLUDE = ['COMPLETED', 'CANCELLED', 'SCRAPPED'];
 
 function addDays(date: Date, days: number): Date {
   const d = new Date(date);
@@ -292,7 +292,7 @@ export class MrpService {
     const pos = await this.prisma.productionOrder.findMany({
       where: {
         productId: { in: productIds },
-        status: { notIn: OPEN_PRODUCTION_EXCLUDE },
+        status: { in: PRODUCTION_ORDER_OPEN_STATUSES },
       },
     });
 

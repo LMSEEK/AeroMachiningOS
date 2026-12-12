@@ -502,6 +502,7 @@ model SalesOrder {
   requiredDate     DateTime?
   paymentTerms     String?
   deliveryAddress  String?
+  /// 取值见 src/common/constants/status.constants.ts SALES_ORDER_STATUS
   status           String        @default("CREATED")
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt
@@ -533,6 +534,7 @@ model ProductionOrder {
   plannedEnd       DateTime?
   actualStart      DateTime?
   actualEnd        DateTime?
+  /// 取值见 src/common/constants/status.constants.ts PRODUCTION_ORDER_STATUS
   status           String               @default("CREATED")
   createdAt        DateTime             @default(now())
   updatedAt        DateTime             @updatedAt
@@ -569,6 +571,7 @@ model WorkOrder {
   goodQty       Decimal              @default(0)
   defectQty     Decimal              @default(0)
   completedQty  Decimal              @default(0)
+  /// 取值见 src/common/constants/status.constants.ts WORK_ORDER_STATUS
   status        String               @default("CREATED")
   isOutsourcing Boolean              @default(false)
   materialLotId String?
@@ -1184,6 +1187,7 @@ model Shipment {
   trackingNo    String?
   logisticsNo   String?
   remarks       String?
+  /// 取值见 src/common/constants/status.constants.ts SHIPMENT_STATUS
   status        String        @default("READY")
   /// 放行状态：PENDING 待放行 / RELEASED 已放行
   releaseStatus String        @default("PENDING")

@@ -12,16 +12,20 @@
 ### ✅ 已提交（2026-12-12）
 
 - 📝 docs: 建立版本化文档体系（21 份新文档 + 9 份归档 + PR 模板）— commit `fb2d72b`
-- ✨ feat: 启用 Swagger / OpenAPI 端点 `/api/docs`（ISS-004）
-- 🛡️ ci: 新增 Docs Gate workflow（业务代码变更强制同步 CHANGELOG）
+- ✨ feat: 启用 Swagger / OpenAPI 端点 `/api/docs`（关闭 ISS-004）— commit `454806e`
+- 🛡️ ci: 新增 Docs Gate workflow（业务代码变更强制同步 CHANGELOG）— commit `454806e`
+- ✨ feat: Swagger 装饰器补全（auth + shipment + inventory 三模块），ISS-007 CoC 自动生成逻辑完整暴露
+- ✨ feat: ISS-006 关闭 — 库存主表格新增假冒件嫌疑 / DFARS 风险标记列，后端 findLots 增 suspicious / dfarsApplicable query 筛选参数
+- 🔧 refactor: sales-order service status 硬编码字符串 → 常量引用（PRODUCTION_ORDER_STATUS / WORK_ORDER_STATUS）
 
 ### 🟡 待提交
 
-- ISS-006: MaterialLot.dfarsApplicable / suspicious 前端界面
-- ISS-007: Shipment CoC 自动生成逻辑
-- SPC 实时控制图
+- ~~ISS-006: MaterialLot.dfarsApplicable / suspicious 前端界面~~ ✅ 已关闭
+- ~~ISS-007: Shipment CoC 自动生成逻辑~~ ✅ 已关闭（审查发现早已实现）
+- SPC 实时控制图（X-bar / R）
 - MinIO 文件随货
-- 邮件告警集成
+- 邮件告警集成（SCAR 超期 / 量具校准到期）
+- Swagger DTO 装饰器继续补全（剩余 20+ Controller）
 
 ---
 

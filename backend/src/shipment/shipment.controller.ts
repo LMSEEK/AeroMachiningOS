@@ -1,17 +1,22 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ShipmentService, CreateShipmentDto, UpdateShipmentDto, SignShipmentDto, CreateShipmentItemDto, ReleaseShipmentDto } from './shipment.service';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
+import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 
+@ApiTags('发货管理')
+@ApiBearerAuth('Authorization')
 @Controller('shipment')
 @UseGuards(JwtAuthGuard)
 export class ShipmentController {
   constructor(private readonly shipmentService: ShipmentService) {}
 
+  @ApiOperation({ summary: '创建发货单，生成 SHP-YYYYMMDD-### 单号' })
   @Post()
   async createShipment(@Body() dto: CreateShipmentDto, @Req() req: any) {
     return this.shipmentService.createShipment(dto, req.user.userId);
   }
 
+  @ApiOperation({ summary: '按销售订单 / 状态查询发货单列表' })
   @Get()
   async findShipments(
     @Query('salesOrderId') salesOrderId?: string,
@@ -20,18 +25,24 @@ export class ShipmentController {
     return this.shipmentService.findShipments(salesOrderId, status);
   }
 
+  @ApiOperation({ summary: '发货单详情（含明细 / 交付文件包 / 销售订单）' })
   @Get(':id')
   async findShipment(@Param('id') id: string) {
     return this.shipmentService.findShipment(id);
   }
 
   /** 产品放行检查（阻断原因 + 交付文件包数据） */
+  @ApiOperation({ summary: '产品放行前置检查 — 返回门禁阻断原因 + 终检/NCR/FAI/材料证书数据' })
   @Get(':id/release-check')
   async getReleaseCheck(@Param('id') id: string) {
     return this.shipmentService.getReleaseCheck(id);
   }
 
   /** 产品放行并生成 CoC 交付文件包 */
+  @ApiOperation({
+    summary: '产品放行 + 自动生成 CoC / 汇总交付文件包（终检/FAI/材料证书/已关闭 NCR）',
+    description: '需密码二次确认（电子签名）。自动生成 COC-YYYYMMDD-### CoC 单号 + ShipmentDocument 包。',
+  })
   @Post(':id/release')
   async releaseShipment(
     @Param('id') id: string,
@@ -42,29 +53,34 @@ export class ShipmentController {
   }
 
   /** 交付文件包清单 */
+  @ApiOperation({ summary: '发货单交付文件包清单（CoC / 检验报告 / FAI / 材料证书 / NCR）' })
   @Get(':id/documents')
   async findDocuments(@Param('id') id: string) {
     return this.shipmentService.findDocuments(id);
   }
 
+  @ApiOperation({ summary: '更新发货单（状态推进 / 物流单号 / 备注）' })
   @Patch(':id')
   async updateShipment(@Param('id') id: string, @Body() dto: UpdateShipmentDto, @Req() req: any) {
     return this.shipmentService.updateShipment(id, dto, req.user.userId);
   }
 
   /** 确认发货（自动生成应收发票） */
+  @ApiOperation({ summary: '确认发货（自动置 SHIPPED + 生成应收发票）' })
   @Post(':id/ship')
   async shipShipment(@Param('id') id: string, @Req() req: any) {
     return this.shipmentService.shipShipment(id, req.user.userId);
   }
 
   /** 客户签收 */
+  @ApiOperation({ summary: '客户签收（SHIPPED → SIGNED）' })
   @Post(':id/sign')
   async signShipment(@Param('id') id: string, @Body() dto: SignShipmentDto, @Req() req: any) {
     return this.shipmentService.signShipment(id, dto, req.user.userId);
   }
 
   /** 新增发货明细（成品批次/序列号） */
+  @ApiOperation({ summary: '新增发货明细 — 必须登记批次号或序列号，完工工单数量门禁' })
   @Post(':id/items')
   async addShipmentItem(
     @Param('id') id: string,
@@ -75,11 +91,13 @@ export class ShipmentController {
   }
 
   /** 删除发货明细 */
+  @ApiOperation({ summary: '删除发货明细（仅待发货状态，解绑单件 SN）' })
   @Delete('items/:itemId')
   async deleteShipmentItem(@Param('itemId') itemId: string, @Req() req: any) {
     return this.shipmentService.deleteShipmentItem(itemId, req.user.userId);
   }
 
+  @ApiOperation({ summary: '删除发货单（仅 READY 状态）' })
   @Delete(':id')
   async deleteShipment(@Param('id') id: string, @Req() req: any) {
     return this.shipmentService.deleteShipment(id, req.user.userId);
