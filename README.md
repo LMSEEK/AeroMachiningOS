@@ -236,12 +236,12 @@ npm run db:restore backups/postgres-xxx.json --yes   # 无 --yes 只打印计划
 
 ## 🗺️ 路线图
 
-| 版本 | 主题 | 状态 |
-|------|------|:----:|
-| v1.0.0 | 核心业务闭环 · 生产就绪 | ✅ |
-| v1.1.0 | Swagger · SPC · Postgres 切换 · MinIO 随货 | 🔧 95% |
-| v1.2.0 | NADCAP · ECN · FAIR Form 1/2/3 · MRP-CRP | ⬜ 规划中 |
-| v2.0 | 多租户 SaaS · PWA · BI · 合规扩展 | ⬜ 远期 |
+| 版本 | 主题 | 状态 | 版本说明 |
+|------|------|:----:|---------|
+| v1.0.0 | 核心业务闭环 · 生产就绪 | ✅ | [v1.0.0/README.md](./docs/versions/v1.0.0/README.md) |
+| v1.1.0 | Swagger · SPC · Postgres 切换 · MinIO 随货 | 🔧 95% | [v1.1.0/README.md](./docs/versions/v1.1.0/README.md) |
+| v1.2.0 | NADCAP · ECN · FAIR Form 1/2/3 · MRP-CRP | ⬜ 规划中 | — |
+| v2.0 | 多租户 SaaS · PWA · BI · 合规扩展 | ⬜ 远期 | — |
 
 详见 [`docs/opens/ROADMAP.md`](./docs/opens/ROADMAP.md)。
 

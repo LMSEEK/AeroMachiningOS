@@ -235,12 +235,12 @@ npm run db:restore backups/postgres-xxx.json --yes   # without --yes prints plan
 
 ## 🗺️ Roadmap
 
-| Version | Theme | Status |
-|---------|-------|:------:|
-| v1.0.0 | Core business loop · production ready | ✅ |
-| v1.1.0 | Swagger · SPC · Postgres migration · MinIO delivery docs | 🔧 ~95% |
-| v1.2.0 | NADCAP · ECN · FAIR Form 1/2/3 · MRP-CRP | ⬜ Planned |
-| v2.0 | Multi-tenant SaaS · PWA · BI · compliance extensions | ⬜ Long-term |
+| Version | Theme | Status | Release Notes |
+|---------|-------|:------:|---------------|
+| v1.0.0 | Core business loop · production ready | ✅ | [v1.0.0/README.md](./docs/versions/v1.0.0/README.md) |
+| v1.1.0 | Swagger · SPC · Postgres migration · MinIO delivery docs | 🔧 ~95% | [v1.1.0/README.md](./docs/versions/v1.1.0/README.md) |
+| v1.2.0 | NADCAP · ECN · FAIR Form 1/2/3 · MRP-CRP | ⬜ Planned | — |
+| v2.0 | Multi-tenant SaaS · PWA · BI · compliance extensions | ⬜ Long-term | — |
 
 See [`docs/opens/ROADMAP.md`](./docs/opens/ROADMAP.md) for details.
 
