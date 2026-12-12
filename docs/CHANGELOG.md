@@ -14,18 +14,24 @@
 - 📝 docs: 建立版本化文档体系（21 份新文档 + 9 份归档 + PR 模板）— commit `fb2d72b`
 - ✨ feat: 启用 Swagger / OpenAPI 端点 `/api/docs`（关闭 ISS-004）— commit `454806e`
 - 🛡️ ci: 新增 Docs Gate workflow（业务代码变更强制同步 CHANGELOG）— commit `454806e`
-- ✨ feat: Swagger 装饰器补全（auth + shipment + inventory 三模块），ISS-007 CoC 自动生成逻辑完整暴露
-- ✨ feat: ISS-006 关闭 — 库存主表格新增假冒件嫌疑 / DFARS 风险标记列，后端 findLots 增 suspicious / dfarsApplicable query 筛选参数
-- 🔧 refactor: sales-order service status 硬编码字符串 → 常量引用（PRODUCTION_ORDER_STATUS / WORK_ORDER_STATUS）
+- ✨ feat: Swagger 装饰器覆盖 **全部 32 个 Controller / 288 个路由**（@ApiTags + @ApiOperation + @ApiBearerAuth）— commit `fe2c293` + 第二轮
+- ✨ feat: ISS-006 关闭 — 库存主表格新增假冒件嫌疑 / DFARS 风险标记列
+- ✨ feat: ISS-007 关闭 — 审查发现 CoC 自动生成早已实现于 releaseShipment()
+- ✨ feat: Dashboard 增强 — 新增逾期发货统计（overdueShipments）+ WorkOrder 状态分组接口
+- 🎨 feat: Dashboard 前端增强 — 逾期警示红边框卡片 + 工单状态分组网格（8 状态）
+- 🧪 P3 验证: shipment.service.spec.ts 633 行全绿，覆盖 releaseShipment 所有分支
+- 🔧 refactor: sales-order / mrp / production service 硬编码字符串 → 常量引用
+- 🔧 refactor: schema.prisma status 字段加 `/// 取值见 constants.ts` 注释
 
 ### 🟡 待提交
 
 - ~~ISS-006: MaterialLot.dfarsApplicable / suspicious 前端界面~~ ✅ 已关闭
 - ~~ISS-007: Shipment CoC 自动生成逻辑~~ ✅ 已关闭（审查发现早已实现）
+- ~~Swagger DTO 装饰器继续补全（剩余 20+ Controller）~~ ✅ 32 Controller / 288 路由全覆盖
+- ~~Dashboard 核心指标增强~~ ✅ overdueShipments + WO breakdown + 前端 UI
 - SPC 实时控制图（X-bar / R）
 - MinIO 文件随货
 - 邮件告警集成（SCAR 超期 / 量具校准到期）
-- Swagger DTO 装饰器继续补全（剩余 20+ Controller）
 
 ---
 

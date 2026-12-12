@@ -1,4 +1,5 @@
 import { Controller, Get, Query, Res, UseGuards } from '@nestjs/common';
+import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../guards/jwt-auth.guard';
 import { RolesGuard } from '../guards/roles.guard';
 import { Roles } from '../decorators/roles.decorator';
@@ -9,6 +10,8 @@ import { AuditEvidenceService } from '../services/audit-evidence.service';
  * 审计日志查询接口（仅管理员）：
  * 供前端「审计日志」页核对操作历史，满足 P1 审计核验要求。
  */
+@ApiTags('审计日志')
+@ApiBearerAuth('Authorization')
 @Controller('audit')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('ADMIN')
@@ -19,6 +22,7 @@ export class AuditController {
   ) {}
 
   /** 一键导出审核证据包：自包含 HTML 报告（电子签名审批 + 保存期台账 + 质量记录 + 审计日志） */
+  @ApiOperation({ summary: '一键导出审核证据包（自包含 HTML 报告）' })
   @Get('evidence-package')
   async exportEvidencePackage(@Res({ passthrough: true }) res: any) {
     const { html, filename } = await this.auditEvidenceService.buildPackage();
@@ -27,6 +31,7 @@ export class AuditController {
     return html;
   }
 
+  @ApiOperation({ summary: '审计日志查询（支持分页）' })
   @Get('logs')
   async getLogs(
     @Query('targetType') targetType?: string,

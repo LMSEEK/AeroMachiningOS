@@ -138,6 +138,7 @@
               </div>
             </div>
           </div>
+        </el-card>
       </el-col>
       <el-col :span="8">
         <el-card>
