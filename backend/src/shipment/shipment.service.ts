@@ -1,9 +1,10 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../common/services/audit.service';
 import { NumberingService } from '../common/services/numbering.service';
 import { QualityGateService } from '../common/services/quality-gate.service';
 import { SignatureService } from '../common/services/signature.service';
+import { StorageService } from '../storage/storage.service';
 import {
   SHIPMENT_STATUS,
   SHIPMENT_PENDING_STATUSES,
@@ -45,12 +46,15 @@ export interface ReleaseShipmentDto {
 
 @Injectable()
 export class ShipmentService {
+  private readonly logger = new Logger(ShipmentService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
     private readonly numberingService: NumberingService,
     private readonly qualityGate: QualityGateService,
     private readonly signatureService: SignatureService,
+    private readonly storageService: StorageService,
   ) {}
 
   /** 发货放行门禁：销售订单下工单必须完工且检验/关键特性闭环 */
@@ -420,6 +424,8 @@ export class ShipmentService {
       issuedBy?: string;
       verified: boolean;
       remarks?: string;
+      storageKey?: string;
+      fileName?: string;
     }[] = [
       {
         docType: 'COC',
@@ -474,6 +480,36 @@ export class ShipmentService {
         issuedBy: ncr.closedBy || ncr.mrbApprovedBy || undefined,
         verified: true,
       });
+    }
+
+    // ── MinIO 随货：为 CoC 动态生成 Markdown 并上传 ──────────────
+    const cocDoc = documents.find(d => d.docType === 'COC');
+    if (cocDoc) {
+      try {
+        const md = this.buildCocMarkdown(
+          shipment,
+          cocNo,
+          issuedBy,
+          dto.remarks,
+          check.inspections,
+          check.faiReports,
+          check.materialCertificates,
+          check.ncrs,
+        );
+        const obj = await this.storageService.upload(
+          Buffer.from(md, 'utf-8'),
+          `COC-${cocNo}.md`,
+          'text/markdown',
+          'shipments',
+        );
+        cocDoc.storageKey = obj.key;
+        cocDoc.fileName = obj.key.split('/').pop() || `COC-${cocNo}.md`;
+      } catch (err) {
+        // MinIO 未配置或上传失败不阻断放行，仅记录日志
+        this.logger.warn(
+          `CoC MinIO 上传跳过（shipment=${shipment.id}，coc=${cocNo}）: ${(err as Error).message}`,
+        );
+      }
     }
 
     await this.prisma.$transaction(async (tx) => {
@@ -690,5 +726,95 @@ export class ShipmentService {
     );
 
     return { success: true };
+  }
+
+  /**
+   * 动态生成 CoC Markdown 报告 — 汇总已放行的检验/FAI/材料证书/关闭 NCR
+   * 打包到 MinIO 随货交付。
+   */
+  private buildCocMarkdown(
+    shipment: any,
+    cocNo: string,
+    issuedBy: string,
+    remarks?: string,
+    inspections: any[] = [],
+    faiReports: any[] = [],
+    materialCertificates: any[] = [],
+    ncrs: any[] = [],
+  ): string {
+    const cust = shipment.salesOrder?.customer?.name || '未登记';
+    const so = shipment.salesOrder?.orderNo || '-';
+    const now = new Date();
+    const fmt = (d: any) => (d ? new Date(d).toISOString().slice(0, 10) : '-');
+
+    const md: string[] = [];
+    md.push(`# 产品合格证明（Certificate of Conformity）`);
+    md.push('');
+    md.push(`**CoC 编号:** ${cocNo}`);
+    md.push(`**发货单号:** ${shipment.shipmentNo}`);
+    md.push(`**销售订单:** ${so}`);
+    md.push(`**客户:** ${cust}`);
+    md.push(`**发行日期:** ${fmt(now)}`);
+    md.push(`**授权放行代表:** ${issuedBy}`);
+    md.push('');
+    if (remarks) {
+      md.push(`> ${remarks}`);
+      md.push('');
+    }
+
+    md.push('## 交付声明');
+    md.push('本证明所附产品符合订单要求的规格与质量标准，已通过公司内部质量体系（AS9100 / NADCAP）规定的全部必检项目。');
+    md.push('');
+
+    md.push('## 终检结果');
+    if (inspections.length === 0) {
+      md.push('_无_');
+    } else {
+      md.push('| 检验单号 | 类型 | 结果 | 日期 |');
+      md.push('|----------|------|------|------|');
+      for (const i of inspections) {
+        md.push(`| ${i.inspectionNo} | ${i.inspectionType} | **${i.result}** | ${fmt(i.inspectedAt)} |`);
+      }
+    }
+    md.push('');
+
+    md.push('## 首件检验（FAI）');
+    if (faiReports.length === 0) {
+      md.push('_无_');
+    } else {
+      md.push('| FAI 编号 | 状态 | 批准日期 |');
+      md.push('|----------|------|----------|');
+      for (const f of faiReports) {
+        md.push(`| ${f.faiNo} | ${f.status} | ${fmt(f.approvedAt)} |`);
+      }
+    }
+    md.push('');
+
+    md.push('## 材料证书');
+    if (materialCertificates.length === 0) {
+      md.push('_无_');
+    } else {
+      md.push('| 证书编号 | 类型 | 批次号 | 发行方 | 已验证 |');
+      md.push('|----------|------|--------|--------|--------|');
+      for (const c of materialCertificates) {
+        md.push(`| ${c.certNo} | ${c.certType} | ${c.lotNo} | ${c.issuer || '-'} | ${c.verified ? '✅' : '❌'} |`);
+      }
+    }
+    md.push('');
+
+    md.push('## 关闭的不合格品（NCR）');
+    if (ncrs.length === 0) {
+      md.push('_无_');
+    } else {
+      md.push('| NCR 编号 | 处置方式 | 关闭日期 |');
+      md.push('|----------|----------|----------|');
+      for (const n of ncrs) {
+        md.push(`| ${n.ncrNo} | ${n.disposition || '-'} | ${fmt(n.closedAt)} |`);
+      }
+    }
+    md.push('');
+    md.push('---');
+    md.push(`*本文件由 AeroMachiningOS 系统自动生成，作为交付文件包的一部分随货发出。*`);
+    return md.join('\n');
   }
 }

@@ -1224,6 +1224,10 @@ model ShipmentDocument {
   issuedBy   String?
   verified   Boolean  @default(false)
   remarks    String?
+  /// MinIO 对象键（随货文件，存储桶 aeromachining）
+  storageKey String?
+  /// 原始文件名
+  fileName   String?
   createdAt  DateTime @default(now())
 
   shipment   Shipment @relation(fields: [shipmentId], references: [id])
