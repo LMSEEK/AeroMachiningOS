@@ -22,7 +22,8 @@
 - 🧪 P3 验证: shipment.service.spec.ts 633 行全绿，覆盖 releaseShipment 所有分支
 - 🔧 refactor: sales-order / mrp / production service 硬编码字符串 → 常量引用
 - 🔧 refactor: schema.prisma status 字段加 `/// 取值见 constants.ts` 注释
-- ✨ feat: **MinIO 文件随货** — ShipmentDocument 加 storageKey/fileName 字段，releaseShipment 动态生成 CoC Markdown 报告并上传 MinIO（folder=shipments/，MinIO 未配置时优雅跳过不阻断放行）
+- ✨ feat: **MinIO 文件随货** — ShipmentDocument 加 storageKey/fileName 字段，releaseShipment 为 **全部 5 种文档类型**（COC / INSPECTION_REPORT / FAI_REPORT / MATERIAL_CERT / NCR）动态生成 **PDFKit A4 PDF** 并上传 MinIO（folder=shipments/，MinIO 未配置时优雅跳过不阻断放行）
+- 📦 deps: 新增 pdfkit + @types/pdfkit（纯 Node.js，无 Chromium 依赖）
 
 ### 🟡 待提交
 

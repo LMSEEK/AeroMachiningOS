@@ -5,6 +5,7 @@ import { NumberingService } from '../common/services/numbering.service';
 import { QualityGateService } from '../common/services/quality-gate.service';
 import { SignatureService } from '../common/services/signature.service';
 import { StorageService } from '../storage/storage.service';
+import * as PDFDocument from 'pdfkit';
 import {
   SHIPMENT_STATUS,
   SHIPMENT_PENDING_STATUSES,
@@ -482,32 +483,28 @@ export class ShipmentService {
       });
     }
 
-    // ── MinIO 随货：为 CoC 动态生成 Markdown 并上传 ──────────────
-    const cocDoc = documents.find(d => d.docType === 'COC');
-    if (cocDoc) {
+    // ── MinIO 随货：为每个文档类型动态生成 PDF 并上传 ──────────
+    for (const doc of documents) {
       try {
-        const md = this.buildCocMarkdown(
+        const pdfBuffer = await this.buildDocumentPdf(doc.docType as any, {
           shipment,
           cocNo,
           issuedBy,
-          dto.remarks,
-          check.inspections,
-          check.faiReports,
-          check.materialCertificates,
-          check.ncrs,
-        );
-        const obj = await this.storageService.upload(
-          Buffer.from(md, 'utf-8'),
-          `COC-${cocNo}.md`,
-          'text/markdown',
-          'shipments',
-        );
-        cocDoc.storageKey = obj.key;
-        cocDoc.fileName = obj.key.split('/').pop() || `COC-${cocNo}.md`;
+          remarks: dto.remarks,
+          inspections: check.inspections,
+          faiReports: check.faiReports,
+          materialCertificates: check.materialCertificates,
+          ncrs: check.ncrs,
+        });
+        if (pdfBuffer) {
+          const fileName = `${doc.docType}-${doc.docNo}.pdf`;
+          const obj = await this.storageService.upload(pdfBuffer, fileName, 'application/pdf', 'shipments');
+          doc.storageKey = obj.key;
+          doc.fileName = fileName;
+        }
       } catch (err) {
-        // MinIO 未配置或上传失败不阻断放行，仅记录日志
         this.logger.warn(
-          `CoC MinIO 上传跳过（shipment=${shipment.id}，coc=${cocNo}）: ${(err as Error).message}`,
+          `文档 PDF 上传跳过（shipment=${shipment.id}, docType=${doc.docType}, docNo=${doc.docNo}）: ${(err as Error).message}`,
         );
       }
     }
@@ -728,93 +725,247 @@ export class ShipmentService {
     return { success: true };
   }
 
+  // ──────────────────────────────────────────────────────────────
+  // PDF 生成体系（PDFKit，纯 Node.js 无外部依赖）
+  // ──────────────────────────────────────────────────────────────
+
   /**
-   * 动态生成 CoC Markdown 报告 — 汇总已放行的检验/FAI/材料证书/关闭 NCR
-   * 打包到 MinIO 随货交付。
+   * 统一入口：根据 docType 分发到对应 PDF 模板。
+   * 返回 Buffer，失败时返回 null 让外层 try-catch 处理。
    */
-  private buildCocMarkdown(
-    shipment: any,
-    cocNo: string,
-    issuedBy: string,
-    remarks?: string,
-    inspections: any[] = [],
-    faiReports: any[] = [],
-    materialCertificates: any[] = [],
-    ncrs: any[] = [],
-  ): string {
-    const cust = shipment.salesOrder?.customer?.name || '未登记';
-    const so = shipment.salesOrder?.orderNo || '-';
-    const now = new Date();
-    const fmt = (d: any) => (d ? new Date(d).toISOString().slice(0, 10) : '-');
-
-    const md: string[] = [];
-    md.push(`# 产品合格证明（Certificate of Conformity）`);
-    md.push('');
-    md.push(`**CoC 编号:** ${cocNo}`);
-    md.push(`**发货单号:** ${shipment.shipmentNo}`);
-    md.push(`**销售订单:** ${so}`);
-    md.push(`**客户:** ${cust}`);
-    md.push(`**发行日期:** ${fmt(now)}`);
-    md.push(`**授权放行代表:** ${issuedBy}`);
-    md.push('');
-    if (remarks) {
-      md.push(`> ${remarks}`);
-      md.push('');
+  private async buildDocumentPdf(
+    docType: 'COC' | 'INSPECTION_REPORT' | 'FAI_REPORT' | 'MATERIAL_CERT' | 'NCR',
+    ctx: {
+      shipment: any;
+      cocNo: string;
+      issuedBy: string;
+      remarks?: string;
+      inspections: any[];
+      faiReports: any[];
+      materialCertificates: any[];
+      ncrs: any[];
+    },
+  ): Promise<Buffer | null> {
+    switch (docType) {
+      case 'COC':
+        return this.renderCocPdf(ctx);
+      case 'INSPECTION_REPORT':
+        return this.renderInspectionPdf(ctx);
+      case 'FAI_REPORT':
+        return this.renderFaiPdf(ctx);
+      case 'MATERIAL_CERT':
+        return this.renderMaterialCertPdf(ctx);
+      case 'NCR':
+        return this.renderNcrPdf(ctx);
+      default:
+        return null;
     }
+  }
 
-    md.push('## 交付声明');
-    md.push('本证明所附产品符合订单要求的规格与质量标准，已通过公司内部质量体系（AS9100 / NADCAP）规定的全部必检项目。');
-    md.push('');
+  /** PDFKit 通用初始化 — 加入页头 & 页脚 */
+  private initPdf(title: string, subtitle?: string): PDFKit.PDFDocument {
+    const doc = new PDFDocument({ size: 'A4', margin: 50 });
+    doc.registerFont('Helvetica', 'Helvetica');
+    doc.font('Helvetica-Bold').fontSize(22).text(title, { align: 'center' });
+    if (subtitle) {
+      doc.moveDown(0.3).font('Helvetica').fontSize(11).fillColor('#555').text(subtitle, { align: 'center' });
+    }
+    doc.moveDown(0.8);
+    doc.font('Helvetica').fontSize(10).fillColor('#000');
+    return doc;
+  }
 
-    md.push('## 终检结果');
-    if (inspections.length === 0) {
-      md.push('_无_');
-    } else {
-      md.push('| 检验单号 | 类型 | 结果 | 日期 |');
-      md.push('|----------|------|------|------|');
-      for (const i of inspections) {
-        md.push(`| ${i.inspectionNo} | ${i.inspectionType} | **${i.result}** | ${fmt(i.inspectedAt)} |`);
+  /** 统一收集 PDF Buffer 的辅助方法 */
+  private collectPdfBuffer(doc: PDFKit.PDFDocument): Promise<Buffer> {
+    return new Promise((resolve, reject) => {
+      const chunks: Buffer[] = [];
+      doc.on('data', (chunk: Buffer) => chunks.push(chunk));
+      doc.on('end', () => resolve(Buffer.concat(chunks)));
+      doc.on('error', reject);
+      doc.end();
+    });
+  }
+
+  /** 写入键值对信息块 */
+  private writeInfoBlock(doc: PDFKit.PDFDocument, rows: [string, any][]): void {
+    const col1W = 160;
+    for (const [key, value] of rows) {
+      doc.font('Helvetica-Bold').fontSize(10).text(`${key}:`, 50, doc.y, { continued: true });
+      doc.font('Helvetica').text(` ${value ?? '-'}`, col1W, doc.y, { continued: false });
+      doc.moveDown(0.15);
+    }
+    doc.moveDown(0.3);
+  }
+
+  /** 写入 PDFKit 表格 */
+  private writeTable(
+    doc: PDFKit.PDFDocument,
+    headers: string[],
+    rows: any[][],
+    colWidths?: number[],
+  ): void {
+    const pageW = 595 - 100; // A4 宽 - 左右 margin
+    const cw = colWidths || headers.map(() => pageW / headers.length);
+    let y = doc.y;
+    // 表头
+    doc.font('Helvetica-Bold').fontSize(9);
+    let x = 50;
+    for (let i = 0; i < headers.length; i++) {
+      doc.text(headers[i], x, y, { width: cw[i], align: 'left' });
+      x += cw[i];
+    }
+    y = doc.y + 2;
+    doc.moveTo(50, y).lineTo(50 + pageW, y).strokeColor('#ccc').lineWidth(0.5).stroke();
+    y += 4;
+    // 表体
+    doc.font('Helvetica').fontSize(9);
+    for (const row of rows) {
+      if (y > 780) { doc.addPage(); y = 50; }
+      x = 50;
+      for (let i = 0; i < row.length; i++) {
+        doc.text(String(row[i] ?? '-'), x, y, { width: cw[i], align: 'left' });
+        x += cw[i];
       }
+      y += 12;
     }
-    md.push('');
+    doc.moveDown(0.4);
+  }
 
-    md.push('## 首件检验（FAI）');
-    if (faiReports.length === 0) {
-      md.push('_无_');
-    } else {
-      md.push('| FAI 编号 | 状态 | 批准日期 |');
-      md.push('|----------|------|----------|');
-      for (const f of faiReports) {
-        md.push(`| ${f.faiNo} | ${f.status} | ${fmt(f.approvedAt)} |`);
-      }
-    }
-    md.push('');
+  private fmt = (d: any) => (d ? new Date(d).toISOString().slice(0, 10) : '-');
+  private now = () => new Date();
 
-    md.push('## 材料证书');
-    if (materialCertificates.length === 0) {
-      md.push('_无_');
-    } else {
-      md.push('| 证书编号 | 类型 | 批次号 | 发行方 | 已验证 |');
-      md.push('|----------|------|--------|--------|--------|');
-      for (const c of materialCertificates) {
-        md.push(`| ${c.certNo} | ${c.certType} | ${c.lotNo} | ${c.issuer || '-'} | ${c.verified ? '✅' : '❌'} |`);
-      }
-    }
-    md.push('');
+  // ── COC PDF ──
+  private renderCocPdf(ctx: {
+    shipment: any; cocNo: string; issuedBy: string; remarks?: string;
+    inspections: any[]; faiReports: any[]; materialCertificates: any[]; ncrs: any[];
+  }): Promise<Buffer> {
+    const { shipment, cocNo, issuedBy, remarks, inspections, faiReports, materialCertificates, ncrs } = ctx;
+    const doc = this.initPdf('产品合格证明', 'Certificate of Conformity');
+    this.writeInfoBlock(doc, [
+      ['CoC 编号', cocNo],
+      ['发货单号', shipment.shipmentNo],
+      ['销售订单', shipment.salesOrder?.orderNo],
+      ['客户', shipment.salesOrder?.customer?.name],
+      ['发行日期', this.fmt(this.now())],
+      ['授权放行代表', issuedBy],
+    ]);
+    if (remarks) { doc.moveDown(0.2); doc.font('Helvetica-Oblique').fontSize(10).text(`备注: ${remarks}`); doc.moveDown(0.2); }
 
-    md.push('## 关闭的不合格品（NCR）');
-    if (ncrs.length === 0) {
-      md.push('_无_');
-    } else {
-      md.push('| NCR 编号 | 处置方式 | 关闭日期 |');
-      md.push('|----------|----------|----------|');
-      for (const n of ncrs) {
-        md.push(`| ${n.ncrNo} | ${n.disposition || '-'} | ${fmt(n.closedAt)} |`);
+    doc.font('Helvetica-Bold').fontSize(11).fillColor('#1a5'); doc.text('交付声明'); doc.moveDown(0.1); doc.fillColor('#000');
+    doc.font('Helvetica').fontSize(9.5').text('本证明所附产品符合订单要求的规格与质量标准，已通过公司内部质量体系（AS9100 / NADCAP）规定的全部必检项目。', 50, doc.y, { width: 495 });
+    doc.moveDown(0.5);
+
+    if (inspections.length) { doc.font('Helvetica-Bold').fontSize(11).text('终检结果'); doc.moveDown(0.2); this.writeTable(doc, ['检验单号', '类型', '结果', '日期'], inspections.map(i => [i.inspectionNo, i.inspectionType, i.result, this.fmt(i.inspectedAt)])); }
+    if (faiReports.length) { doc.font('Helvetica-Bold').fontSize(11).text('首件检验（FAI）'); doc.moveDown(0.2); this.writeTable(doc, ['FAI 编号', '状态', '批准日期'], faiReports.map(f => [f.faiNo, f.status, this.fmt(f.approvedAt)])); }
+    if (materialCertificates.length) { doc.font('Helvetica-Bold').fontSize(11).text('材料证书'); doc.moveDown(0.2); this.writeTable(doc, ['证书编号', '类型', '批次号', '发行方', '已验证'], materialCertificates.map(c => [c.certNo, c.certType, c.lotNo, c.issuer, c.verified ? '是' : '否'])); }
+    const closedNcrs = ncrs.filter(n => n.status === 'CLOSED');
+    if (closedNcrs.length) { doc.font('Helvetica-Bold').fontSize(11).text('关闭的不合格品（NCR）'); doc.moveDown(0.2); this.writeTable(doc, ['NCR 编号', '处置方式', '关闭日期'], closedNcrs.map(n => [n.ncrNo, n.disposition, this.fmt(n.closedAt)])); }
+
+    doc.moveDown(0.5); doc.font('Helvetica-Oblique').fontSize(8).fillColor('#888');
+    doc.text('本文件由 AeroMachiningOS 系统自动生成，作为交付文件包的一部分随货发出。', { align: 'center' });
+    return this.collectPdfBuffer(doc);
+  }
+
+  // ── Inspection Report PDF ──
+  private renderInspectionPdf(ctx: {
+    shipment: any; issuedBy: string; inspections: any[];
+  }): Promise<Buffer> {
+    const doc = this.initPdf('终检报告', 'Inspection Report');
+    this.writeInfoBlock(doc, [
+      ['发货单号', ctx.shipment.shipmentNo],
+      ['销售订单', ctx.shipment.salesOrder?.orderNo],
+      ['客户', ctx.shipment.salesOrder?.customer?.name],
+      ['生成日期', this.fmt(this.now())],
+      ['签署人', ctx.issuedBy],
+    ]);
+    if (!ctx.inspections.length) { doc.font('Helvetica').fontSize(10).fillColor('#888').text('本发货单未包含终检记录。'); return this.collectPdfBuffer(doc); }
+    for (const insp of ctx.inspections) {
+      doc.font('Helvetica-Bold').fontSize(11).fillColor('#1a5').text(`${insp.inspectionNo} — ${insp.inspectionType}`).fillColor('#000');
+      this.writeInfoBlock(doc, [
+        ['检验结果', insp.result],
+        ['检验日期', this.fmt(insp.inspectedAt)],
+        ['工单号', insp.workOrderId],
+        ['备注', insp.remarks],
+      ]);
+      if (insp.defects?.length) {
+        this.writeTable(doc, ['缺陷编号', '描述', '严重度', '处置'], insp.defects.map((d: any) => [d.defectNo, d.description, d.severity, d.disposition]));
       }
+      if (insp.characteristicResults?.length) {
+        this.writeTable(doc, ['特性', '规格下限', '实测值', '规格上限', '结果'],
+          insp.characteristicResults.map((c: any) => [c.characteristicName, c.specMin, c.actualValue, c.specMax, c.result]));
+      }
+      doc.moveDown(0.3);
     }
-    md.push('');
-    md.push('---');
-    md.push(`*本文件由 AeroMachiningOS 系统自动生成，作为交付文件包的一部分随货发出。*`);
-    return md.join('\n');
+    return this.collectPdfBuffer(doc);
+  }
+
+  // ── FAI Report PDF ──
+  private renderFaiPdf(ctx: {
+    shipment: any; issuedBy: string; faiReports: any[];
+  }): Promise<Buffer> {
+    const doc = this.initPdf('首件检验报告', 'First Article Inspection Report');
+    this.writeInfoBlock(doc, [
+      ['发货单号', ctx.shipment.shipmentNo],
+      ['销售订单', ctx.shipment.salesOrder?.orderNo],
+      ['客户', ctx.shipment.salesOrder?.customer?.name],
+      ['生成日期', this.fmt(this.now())],
+    ]);
+    if (!ctx.faiReports.length) { doc.font('Helvetica').fontSize(10).fillColor('#888').text('本发货单未包含 FAI 报告。'); return this.collectPdfBuffer(doc); }
+    for (const fai of ctx.faiReports) {
+      doc.font('Helvetica-Bold').fontSize(11).fillColor('#1a5').text(`${fai.faiNo} — ${fai.faiType}`).fillColor('#000');
+      this.writeInfoBlock(doc, [
+        ['状态', fai.status], ['产品', fai.productId], ['序列号/批次', fai.serialNo || fai.lotNo],
+        ['编制人', fai.preparedById], ['编制日期', this.fmt(fai.preparedAt)],
+        ['批准人', fai.approvedById], ['批准日期', this.fmt(fai.approvedAt)], ['备注', fai.remarks],
+      ]);
+      if (fai.previousFaiId) doc.font('Helvetica-Oblique').fontSize(9).fillColor('#888').text(`修订自 ${fai.previousFaiId}`).fillColor('#000');
+      doc.moveDown(0.4);
+    }
+    return this.collectPdfBuffer(doc);
+  }
+
+  // ── Material Certificate PDF ──
+  private renderMaterialCertPdf(ctx: {
+    shipment: any; issuedBy: string; materialCertificates: any[];
+  }): Promise<Buffer> {
+    const doc = this.initPdf('材料证书汇总', 'Material Certificates Summary');
+    this.writeInfoBlock(doc, [
+      ['发货单号', ctx.shipment.shipmentNo],
+      ['销售订单', ctx.shipment.salesOrder?.orderNo],
+      ['生成日期', this.fmt(this.now())],
+      ['签发人', ctx.issuedBy],
+    ]);
+    if (!ctx.materialCertificates.length) { doc.font('Helvetica').fontSize(10).fillColor('#888').text('本发货单未包含材料证书。'); return this.collectPdfBuffer(doc); }
+    this.writeTable(doc, ['证书编号', '类型', '批次号', '发行方', '发行日期', '有效期至', '已验证'],
+      ctx.materialCertificates.map(c => [c.certNo, c.certType, c.lotNo, c.issuer, this.fmt(c.issuedAt), this.fmt(c.validUntil), c.verified ? '是' : '否']));
+    doc.moveDown(0.5); doc.font('Helvetica-Oblique').fontSize(9).fillColor('#c55');
+    doc.text(`共 ${ctx.materialCertificates.filter(c => c.verified).length}/${ctx.materialCertificates.length} 份证书已校验通过。`);
+    return this.collectPdfBuffer(doc);
+  }
+
+  // ── NCR PDF ──
+  private renderNcrPdf(ctx: {
+    shipment: any; issuedBy: string; ncrs: any[];
+  }): Promise<Buffer> {
+    const doc = this.initPdf('不合格品处置汇总', 'Non-Conformance Summary');
+    this.writeInfoBlock(doc, [
+      ['发货单号', ctx.shipment.shipmentNo],
+      ['销售订单', ctx.shipment.salesOrder?.orderNo],
+      ['生成日期', this.fmt(this.now())],
+      ['签发人', ctx.issuedBy],
+    ]);
+    const closed = ctx.ncrs.filter(n => n.status === 'CLOSED');
+    if (!closed.length) { doc.font('Helvetica').fontSize(10).fillColor('#888').text('本发货单无已关闭的 NCR 记录。'); return this.collectPdfBuffer(doc); }
+    for (const ncr of closed) {
+      doc.font('Helvetica-Bold').fontSize(11).fillColor('#c55').text(ncr.ncrNo).fillColor('#000');
+      this.writeInfoBlock(doc, [
+        ['状态', ncr.status], ['严重度', ncr.severity], ['发现日期', this.fmt(ncr.createdAt)],
+        ['处置方式', ncr.disposition], ['MRB 批准人', ncr.mrbApprovedBy],
+        ['关闭日期', this.fmt(ncr.closedAt)], ['关闭人', ncr.closedBy],
+        ['描述', ncr.description], ['根本原因', ncr.rootCause], ['纠正措施', ncr.correctiveAction],
+      ]);
+      doc.moveDown(0.3);
+    }
+    return this.collectPdfBuffer(doc);
   }
 }
