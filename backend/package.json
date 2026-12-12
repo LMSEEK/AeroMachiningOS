@@ -16,6 +16,12 @@
     "transform": {
       "^.+\\.(t|j)s$": "ts-jest"
     },
+    "transformIgnorePatterns": [
+      "node_modules/(?!(pdfkit|fontkit|@pdfkit|unicode-properties|linebreak|opentype.js)/)"
+    ],
+    "moduleNameMapper": {
+      "^pdfkit$": "<rootDir>/../jest-mocks/pdfkit.js"
+    },
     "collectCoverageFrom": [
       "**/*.service.ts",
       "**/*.util.ts"
