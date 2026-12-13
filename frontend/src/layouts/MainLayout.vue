@@ -90,6 +90,7 @@
             <el-icon><Setting /></el-icon>
             <span>系统管理</span>
           </template>
+          <el-menu-item v-if="isAdmin" index="/company">公司资料与印章</el-menu-item>
           <el-menu-item index="/users">用户与角色</el-menu-item>
           <el-menu-item index="/audit-logs">审计日志</el-menu-item>
           <el-menu-item index="/retention">保存期管理</el-menu-item>
@@ -129,7 +130,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '../stores/user'
 import { ElMessage } from 'element-plus'
@@ -139,6 +140,14 @@ const router = useRouter()
 const userStore = useUserStore()
 
 const activeMenu = computed(() => route.path)
+const isAdmin = computed(() => userStore.userInfo?.roleCode === 'ADMIN'
+  || userStore.userInfo?.roles?.some((ur: any) => ur.role?.code === 'ADMIN'))
+
+onMounted(() => {
+  const info: any = userStore.userInfo
+  const hasRole = info?.roleCode || info?.roles?.length
+  if (!info || !hasRole) userStore.fetchUserInfo()
+})
 
 const currentRoute = computed(() => {
   const name = route.name as string
@@ -166,6 +175,7 @@ const currentRoute = computed(() => {
     Outsourcing: '外协管理',
     Shipments: '发货管理',
     Finance: '财务管理',
+    CompanyProfile: '公司资料与印章',
     Users: '用户与角色',
     AuditLogs: '审计日志',
     Retention: '保存期管理',

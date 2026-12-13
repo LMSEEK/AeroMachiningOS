@@ -2,6 +2,11 @@ import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { ShipmentService } from './shipment.service';
 
 function makeService(prisma: any) {
+  prisma.user = {
+    ...(prisma.user || {}),
+    findMany: prisma.user?.findMany || jest.fn().mockResolvedValue([]),
+    findUnique: prisma.user?.findUnique || jest.fn().mockResolvedValue({ id: 'u1', displayName: '测试用户', username: 'tester' }),
+  };
   const auditService = { log: jest.fn().mockResolvedValue(undefined) };
   const numberingService = {
     generateShipmentNo: jest.fn().mockResolvedValue('SH-202601-0001'),
@@ -14,6 +19,25 @@ function makeService(prisma: any) {
     upload: jest.fn().mockResolvedValue('shipments/test.pdf'),
     getPresignedUrl: jest.fn().mockResolvedValue('http://localhost/file.pdf'),
   };
+  const pdfService = {
+    generate: jest.fn().mockImplementation(async (docType: string, _ctx: any, options: any = {}) => ({
+      buffer: Buffer.from(`%PDF-1.4 mock ${docType}`),
+      docNo: options.docNo || `DOC-${docType}`,
+      fileName: `${docType}.pdf`,
+      stampApplied: false,
+    })),
+    isSupported: jest.fn().mockImplementation((docType: string) => [
+      'COC', 'INSPECTION_REPORT', 'FAI_REPORT', 'MATERIAL_CERT', 'NCR', 'DELIVERY_NOTE', 'PACKING_LIST',
+    ].includes(docType)),
+  };
+  const companyService = { getBranding: jest.fn().mockResolvedValue(null) };
+  const verificationService = {
+    createVerificationNo: jest.fn(() => `DV-20261212-${require('node:crypto').randomBytes(16).toString('hex').toUpperCase()}`),
+    issue: jest.fn().mockImplementation(async ({ pdfBuffer }: any) => ({
+      record: { id: 'ver1' },
+      pdfSha256: require('node:crypto').createHash('sha256').update(pdfBuffer).digest('hex'),
+    })),
+  };
   const svc = new ShipmentService(
     prisma as any,
     auditService as any,
@@ -21,8 +45,11 @@ function makeService(prisma: any) {
     qualityGate as any,
     signatureService as any,
     storageService as any,
+    pdfService as any,
+    companyService as any,
+    verificationService as any,
   );
-  return { svc, auditService, numberingService, qualityGate, signatureService };
+  return { svc, auditService, numberingService, qualityGate, signatureService, storageService, pdfService, companyService, verificationService };
 }
 
 function makeShipment(overrides: any = {}) {
@@ -98,6 +125,30 @@ describe('ShipmentService', () => {
       const { svc } = makeService(prisma);
       await svc.updateShipment('sh1', { logisticsNo: 'SF-1' }, 'u1');
       expect(prisma.shipment.update).toHaveBeenCalled();
+    });
+
+    it('丢弃 releaseStatus/cocNo/releasedBy 等放行字段，防止批量赋值绕过签名和质量门禁', async () => {
+      const shipment = makeShipment({ releaseStatus: 'DRAFT', cocNo: null });
+      const prisma: any = {
+        shipment: {
+          findUnique: jest.fn().mockResolvedValue(shipment),
+          update: jest.fn().mockResolvedValue(shipment),
+        },
+      };
+      const { svc } = makeService(prisma);
+      await svc.updateShipment('sh1', {
+        logisticsNo: 'SF-1',
+        releaseStatus: 'RELEASED',
+        cocNo: 'COC-FAKE',
+        releasedBy: 'attacker',
+        releasedAt: new Date(),
+      } as any, 'u1');
+      const data = prisma.shipment.update.mock.calls[0][0].data;
+      expect(data).toEqual({ logisticsNo: 'SF-1' });
+      expect(data).not.toHaveProperty('releaseStatus');
+      expect(data).not.toHaveProperty('cocNo');
+      expect(data).not.toHaveProperty('releasedBy');
+      expect(data).not.toHaveProperty('releasedAt');
     });
   });
 
@@ -212,6 +263,32 @@ describe('ShipmentService', () => {
       const { svc } = makeService(prisma);
       const result = await svc.getReleaseCheck('sh1');
       expect(result.materialCertificates.length).toBe(1);
+    });
+
+    it('证书校验人及 NCR 来源工单转换为交付可读名称', async () => {
+      const shipment = makeShipment({ items: [{ id: 'si1', workOrderId: 'wo1' }] });
+      const prisma: any = {
+        shipment: { findUnique: jest.fn().mockResolvedValue(shipment) },
+        inspectionRecord: { findMany: jest.fn().mockResolvedValue([]) },
+        nonconformance: {
+          findMany: jest.fn().mockResolvedValue([
+            { id: 'n1', ncrNo: 'NCR-1', workOrderId: 'wo1', closedBy: 'u1', mrbApprovedBy: 'u1' },
+          ]),
+        },
+        faiReport: { findMany: jest.fn().mockResolvedValue([]) },
+        workOrderLotConsumption: {
+          findMany: jest.fn().mockResolvedValue([
+            { materialLot: { lotNo: 'L1', certificates: [{ id: 'c1', certNo: 'C-1', verifiedBy: 'u1' }] } },
+          ]),
+        },
+        workOrder: { findMany: jest.fn().mockResolvedValue([{ id: 'wo1', workOrderNo: 'WO-001' }]) },
+        user: { findMany: jest.fn().mockResolvedValue([{ id: 'u1', displayName: '测试用户', username: 'tester' }]) },
+      };
+      const { svc } = makeService(prisma);
+      const result = await svc.getReleaseCheck('sh1');
+      expect(result.materialCertificates[0].verifiedByName).toBe('测试用户');
+      expect(result.ncrs[0].workOrderNo).toBe('WO-001');
+      expect(result.ncrs[0].closedByName).toBe('测试用户');
     });
   });
 
@@ -489,20 +566,179 @@ describe('ShipmentService', () => {
       };
       const { svc } = makeService(prisma);
       await svc.releaseShipment('sh1', { password: 'pwd', authorizedRep: '授权人' }, 'u1');
-      // COC + 1 检验 + 1 FAI + 1 材料证书 + 1 NCR = 5
-      expect(tx.shipmentDocument.create).toHaveBeenCalledTimes(5);
+      // COC + 1 检验 + 1 FAI + 1 材料证书 + 1 NCR + 送货单 + 装箱单 = 7
+      expect(tx.shipmentDocument.create).toHaveBeenCalledTimes(7);
+      const createdTypes = tx.shipmentDocument.create.mock.calls.map((call: any[]) => call[0].data.docType);
+      expect(createdTypes).toEqual(expect.arrayContaining(['DELIVERY_NOTE', 'PACKING_LIST']));
+      expect(createdTypes.filter((type: string) => type === 'INSPECTION_REPORT')).toHaveLength(1);
+      expect(createdTypes.filter((type: string) => type === 'FAI_REPORT')).toHaveLength(1);
+      expect(createdTypes.filter((type: string) => type === 'NCR')).toHaveLength(1);
     });
   });
 
   describe('findDocuments 成功路径', () => {
-    it('返回发货单文档列表', async () => {
+    it('始终返回送货单和装箱单，放行后增加 CoC', async () => {
       const prisma: any = {
-        shipment: { findUnique: jest.fn().mockResolvedValue(makeShipment()) },
-        shipmentDocument: { findMany: jest.fn().mockResolvedValue([{ id: 'd1' }]) },
+        shipment: { findUnique: jest.fn().mockResolvedValue(makeShipment({ releaseStatus: 'RELEASED', cocNo: 'COC-1' })) },
+        inspectionRecord: { findMany: jest.fn().mockResolvedValue([]) },
+        nonconformance: { findMany: jest.fn().mockResolvedValue([]) },
+        faiReport: { findMany: jest.fn().mockResolvedValue([]) },
+        workOrderLotConsumption: { findMany: jest.fn().mockResolvedValue([]) },
       };
       const { svc } = makeService(prisma);
       const result = await svc.findDocuments('sh1');
-      expect(result.length).toBe(1);
+      expect(result.map((doc: any) => doc.docType)).toEqual(['DELIVERY_NOTE', 'PACKING_LIST', 'COC']);
+    });
+
+    it('按业务编号列出已批准 FAI 与已关闭 NCR，不重复归档记录', async () => {
+      const shipment = makeShipment({
+        releaseStatus: 'RELEASED',
+        cocNo: 'COC-1',
+        items: [{ id: 'si1', workOrderId: 'wo1' }],
+        documents: [{ id: 'old', docType: 'FAI_REPORT', docNo: 'FAI-1', verified: true }],
+      });
+      const prisma: any = {
+        shipment: { findUnique: jest.fn().mockResolvedValue(shipment) },
+        inspectionRecord: { findMany: jest.fn().mockResolvedValue([]) },
+        nonconformance: { findMany: jest.fn().mockResolvedValue([{ id: 'n1', ncrNo: 'NCR-1', status: 'CLOSED' }]) },
+        faiReport: { findMany: jest.fn().mockResolvedValue([{ id: 'f1', faiNo: 'FAI-1', status: 'APPROVED' }]) },
+        workOrderLotConsumption: { findMany: jest.fn().mockResolvedValue([]) },
+      };
+      const { svc } = makeService(prisma);
+      const result = await svc.findDocuments('sh1');
+      expect(result.filter((doc: any) => doc.docType === 'FAI_REPORT')).toHaveLength(1);
+      expect(result.find((doc: any) => doc.docType === 'NCR').docNo).toBe('NCR-1');
+    });
+  });
+
+  describe('downloadDocument', () => {
+    function setup(overrides: any = {}) {
+      const shipment = makeShipment({
+        releaseStatus: 'RELEASED',
+        cocNo: 'COC-1',
+        items: [{ id: 'si1', workOrderId: 'wo1' }],
+        ...overrides,
+      });
+      const prisma: any = {
+        shipment: { findUnique: jest.fn().mockResolvedValue(shipment) },
+        inspectionRecord: { findMany: jest.fn().mockResolvedValue([]) },
+        nonconformance: { findMany: jest.fn().mockResolvedValue([]) },
+        faiReport: { findMany: jest.fn().mockResolvedValue([]) },
+        workOrderLotConsumption: { findMany: jest.fn().mockResolvedValue([]) },
+        auditLog: { create: jest.fn().mockResolvedValue({}) },
+      };
+      const context = makeService(prisma);
+      return { shipment, prisma, ...context };
+    }
+
+    it('验真链接兼容站点根地址、/verify 和完整副本地址', () => {
+      const { svc } = setup();
+      const no = 'DV-20261212-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+      const build = (base?: string, origin?: string) => (svc as any).buildVerificationUrl(base, no, origin);
+      expect(build('https://example.com')).toBe(`https://example.com/verify/${no}`);
+      expect(build('https://example.com/verify')).toBe(`https://example.com/verify/${no}`);
+      expect(build('https://example.com/verify/OLD-NO')).toBe(`https://example.com/verify/${no}`);
+      expect(build('https://example.com/verify/')).toBe(`https://example.com/verify/${no}`);
+      expect(build(null, 'http://localhost:5173')).toBe(`http://localhost:5173/verify/${no}`);
+      expect(build(null)).toBe(`http://localhost:5173/verify/${no}`);
+    });
+
+    it('生产环境不采用请求 Origin，必须使用公司配置或固定前端地址', () => {
+      const { svc } = setup();
+      const no = 'DV-20261212-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
+      const oldEnv = process.env.NODE_ENV;
+      const oldBase = process.env.FRONTEND_BASE_URL;
+      try {
+        process.env.NODE_ENV = 'production';
+        delete process.env.FRONTEND_BASE_URL;
+        const build = (base?: string, origin?: string) => (svc as any).buildVerificationUrl(base, no, origin);
+        expect(() => build(null, 'https://untrusted.example')).toThrow('生产环境未配置公开验真地址');
+        process.env.FRONTEND_BASE_URL = 'https://fixed.example';
+        expect(build(null, 'https://untrusted.example')).toBe(`https://fixed.example/verify/${no}`);
+        expect(build('https://company.example/verify', 'https://untrusted.example'))
+          .toBe(`https://company.example/verify/${no}`);
+      } finally {
+        process.env.NODE_ENV = oldEnv;
+        if (oldBase === undefined) delete process.env.FRONTEND_BASE_URL;
+        else process.env.FRONTEND_BASE_URL = oldBase;
+      }
+    });
+
+    it('非法文档类型返回 400', async () => {
+      const { svc } = setup();
+      await expect(svc.downloadDocument('sh1', 'OTHER', undefined, 'u1')).rejects.toThrow('不支持');
+    });
+
+    it('未放行 CoC 拒绝下载，送货单仍可生成', async () => {
+      const { svc, pdfService } = setup({ releaseStatus: 'PENDING', cocNo: null });
+      await expect(svc.downloadDocument('sh1', 'COC', undefined, 'u1')).rejects.toThrow('尚未放行');
+      const result = await svc.downloadDocument('sh1', 'DELIVERY_NOTE', undefined, 'u1');
+      expect(result.buffer.toString()).toContain('DELIVERY_NOTE');
+      expect(pdfService.generate).toHaveBeenCalled();
+    });
+
+    it('不存在的质量记录或不属于发货单的编号返回 404', async () => {
+      const empty = setup();
+      await expect(empty.svc.downloadDocument('sh1', 'FAI_REPORT', undefined, 'u1')).rejects.toThrow('没有可导出');
+      const withInspection = setup();
+      withInspection.prisma.inspectionRecord.findMany.mockResolvedValue([
+        { id: 'i1', inspectionNo: 'INS-1', result: 'PASSED', characteristicResults: [], defects: [] },
+      ]);
+      await expect(withInspection.svc.downloadDocument('sh1', 'INSPECTION_REPORT', 'INS-OTHER', 'u1')).rejects.toThrow('不属于该发货单');
+      const result = await withInspection.svc.downloadDocument('sh1', 'INSPECTION_REPORT', 'INS-1', 'u1');
+      expect(result.docNo).toBe('INS-1');
+      expect(withInspection.auditService.log).toHaveBeenCalledWith(
+        'u1', 'DOWNLOAD_SHIPMENT_PDF', 'Shipment', 'sh1', null,
+        expect.objectContaining({ docType: 'INSPECTION_REPORT', docNo: 'INS-1' }),
+      );
+    });
+
+    it('单条质量记录省略编号时自动选定，多条记录必须指定 docNo', async () => {
+      const single = setup();
+      single.prisma.inspectionRecord.findMany.mockResolvedValue([
+        { id: 'i1', inspectionNo: 'INS-1', result: 'PASSED', characteristicResults: [], defects: [] },
+      ]);
+      await single.svc.downloadDocument('sh1', 'INSPECTION_REPORT', undefined, 'u1');
+      expect(single.pdfService.generate).toHaveBeenCalledWith(
+        'INSPECTION_REPORT',
+        expect.anything(),
+        expect.objectContaining({ docNo: 'INS-1' }),
+      );
+
+      const multiple = setup();
+      multiple.prisma.faiReport.findMany.mockResolvedValue([
+        { id: 'f1', faiNo: 'FAI-1', status: 'APPROVED', characteristics: [], processes: [] },
+        { id: 'f2', faiNo: 'FAI-2', status: 'APPROVED', characteristics: [], processes: [] },
+      ]);
+      await expect(multiple.svc.downloadDocument('sh1', 'FAI_REPORT', undefined, 'u1'))
+        .rejects.toThrow('请通过 docNo 指定');
+      await multiple.svc.downloadDocument('sh1', 'FAI_REPORT', 'FAI-2', 'u1');
+      expect(multiple.pdfService.generate).toHaveBeenCalledWith(
+        'FAI_REPORT',
+        expect.anything(),
+        expect.objectContaining({ docNo: 'FAI-2' }),
+      );
+    });
+  });
+
+  describe('updateShipment 包装信息', () => {
+    it('校验件数和重量，拒绝已放行后的包装变更', async () => {
+      const pending = makeShipment();
+      const prisma: any = {
+        shipment: { findUnique: jest.fn().mockResolvedValue(pending), update: jest.fn().mockResolvedValue(pending) },
+      };
+      const { svc } = makeService(prisma);
+      await expect(svc.updateShipment('sh1', { packageCount: -1 }, 'u1')).rejects.toThrow('非负整数');
+      await expect(svc.updateShipment('sh1', { grossWeight: -2 }, 'u1')).rejects.toThrow('毛重');
+      await svc.updateShipment('sh1', { packageCount: 2, netWeight: '', carrier: '空运' }, 'u1');
+      expect(prisma.shipment.update).toHaveBeenCalledWith(expect.objectContaining({
+        data: expect.objectContaining({ packageCount: 2, netWeight: null, carrier: '空运' }),
+      }));
+
+      const released = makeShipment({ releaseStatus: 'RELEASED', cocNo: 'COC-1' });
+      const releasedPrisma: any = { shipment: { findUnique: jest.fn().mockResolvedValue(released) } };
+      const releasedContext = makeService(releasedPrisma);
+      await expect(releasedContext.svc.updateShipment('sh1', { shippingMarks: 'NEW' }, 'u1')).rejects.toThrow('已锁定');
     });
   });
 

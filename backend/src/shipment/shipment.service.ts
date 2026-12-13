@@ -5,7 +5,9 @@ import { NumberingService } from '../common/services/numbering.service';
 import { QualityGateService } from '../common/services/quality-gate.service';
 import { SignatureService } from '../common/services/signature.service';
 import { StorageService } from '../storage/storage.service';
-import PDFDocument from 'pdfkit';
+import { ShipmentPdfService, ShipmentDocType } from './shipment-pdf.service';
+import { CompanyService } from '../company/company.service';
+import { DocumentVerificationService } from '../company/document-verification.service';
 import {
   SHIPMENT_STATUS,
   SHIPMENT_PENDING_STATUSES,
@@ -20,6 +22,13 @@ export interface CreateShipmentDto {
 export interface UpdateShipmentDto {
   status?: string;
   logisticsNo?: string;
+  trackingNo?: string;
+  carrier?: string;
+  packageCount?: number | null;
+  netWeight?: number | string | null;
+  grossWeight?: number | string | null;
+  packageDimensions?: string;
+  shippingMarks?: string;
   remarks?: string;
 }
 
@@ -33,6 +42,7 @@ export interface CreateShipmentItemDto {
   productId?: string;
   lotNo?: string;
   serialNo?: string;
+  packageNo?: string;
   quantity: number;
   remarks?: string;
 }
@@ -56,6 +66,9 @@ export class ShipmentService {
     private readonly qualityGate: QualityGateService,
     private readonly signatureService: SignatureService,
     private readonly storageService: StorageService,
+    private readonly pdfService: ShipmentPdfService,
+    private readonly companyService: CompanyService,
+    private readonly verificationService: DocumentVerificationService,
   ) {}
 
   /** 发货放行门禁：销售订单下工单必须完工且检验/关键特性闭环 */
@@ -129,9 +142,19 @@ export class ShipmentService {
     const shipment = await this.prisma.shipment.findUnique({
       where: { id },
       include: {
-        salesOrder: { include: { customer: true } },
+        salesOrder: {
+          include: { customer: true, product: true, productRevision: true },
+        },
         items: {
-          include: { workOrder: { include: { product: true } }, units: true },
+          include: {
+            workOrder: {
+              include: {
+                product: true,
+                productionOrder: { include: { productRevision: true } },
+              },
+            },
+            units: true,
+          },
           orderBy: { createdAt: 'asc' },
         },
         documents: { orderBy: { createdAt: 'asc' } },
@@ -148,13 +171,49 @@ export class ShipmentService {
     if (!shipment) {
       throw new NotFoundException('发货单不存在');
     }
+    if (shipment.releaseStatus === 'RELEASED') {
+      const packagingFields = ['carrier', 'packageCount', 'netWeight', 'grossWeight', 'packageDimensions', 'shippingMarks'] as const;
+      if (packagingFields.some((field) => Object.prototype.hasOwnProperty.call(dto, field))) {
+        throw new BadRequestException('发货单已放行，包装与承运信息已锁定；如需更正请新建发货单');
+      }
+    }
+    if (dto.packageCount !== undefined && dto.packageCount !== null && (!Number.isInteger(Number(dto.packageCount)) || Number(dto.packageCount) < 0)) {
+      throw new BadRequestException('包装件数必须为非负整数');
+    }
+    for (const field of ['netWeight', 'grossWeight'] as const) {
+      const value = dto[field];
+      if (value !== undefined && value !== null && value !== '' && (!Number.isFinite(Number(value)) || Number(value) < 0)) {
+        throw new BadRequestException(`${field === 'netWeight' ? '净重' : '毛重'}必须为非负数字`);
+      }
+    }
 
     const oldValue = {
       status: shipment.status,
       logisticsNo: shipment.logisticsNo,
+      carrier: shipment.carrier,
+      packageCount: shipment.packageCount,
+      netWeight: shipment.netWeight,
+      grossWeight: shipment.grossWeight,
+      packageDimensions: shipment.packageDimensions,
+      shippingMarks: shipment.shippingMarks,
     };
 
-    const data: any = { ...dto };
+    // UpdateShipmentDto 是 interface，运行时不会产生可供 ValidationPipe 白名单过滤的元类型。
+    // 这里必须显式提取可写字段，防止 releaseStatus/cocNo/releasedBy 等放行字段被批量赋值。
+    const editableFields = [
+      'status', 'logisticsNo', 'remarks', 'trackingNo', 'carrier', 'packageCount',
+      'netWeight', 'grossWeight', 'packageDimensions', 'shippingMarks',
+    ] as const;
+    const data: any = {};
+    for (const field of editableFields) {
+      if (Object.prototype.hasOwnProperty.call(dto, field)) data[field] = (dto as any)[field];
+    }
+    for (const field of ['netWeight', 'grossWeight'] as const) {
+      if (data[field] === '') data[field] = null;
+    }
+    for (const field of ['carrier', 'packageDimensions', 'shippingMarks', 'trackingNo', 'logisticsNo', 'remarks'] as const) {
+      if (typeof data[field] === 'string') data[field] = data[field].trim() || null;
+    }
     if (dto.status === SHIPMENT_STATUS.SHIPPED) {
       this.assertShipmentReleased(shipment);
       await this.assertReleasable(shipment.salesOrderId);
@@ -179,7 +238,7 @@ export class ShipmentService {
       'Shipment',
       id,
       oldValue,
-      dto,
+      data,
     );
 
     return updated;
@@ -330,6 +389,11 @@ export class ShipmentService {
       [inspections, ncrs, faiReports, lotConsumptions] = await Promise.all([
         this.prisma.inspectionRecord.findMany({
           where: { workOrderId: { in: workOrderIds } },
+          include: {
+            workOrder: { select: { id: true, workOrderNo: true } },
+            defects: true,
+            characteristicResults: true,
+          },
           orderBy: { createdAt: 'asc' },
         }),
         this.prisma.nonconformance.findMany({
@@ -338,6 +402,13 @@ export class ShipmentService {
         }),
         this.prisma.faiReport.findMany({
           where: { workOrderId: { in: workOrderIds } },
+          include: {
+            product: true,
+            productRevision: true,
+            workOrder: { select: { id: true, workOrderNo: true } },
+            characteristics: { orderBy: { characteristicNo: 'asc' } },
+            processes: { orderBy: { createdAt: 'asc' } },
+          },
           orderBy: { createdAt: 'asc' },
         }),
         this.prisma.workOrderLotConsumption.findMany({
@@ -350,14 +421,67 @@ export class ShipmentService {
       ]);
     }
 
+    const personIds = new Set<string>();
+    for (const row of inspections) {
+      if (row.inspectorId) personIds.add(row.inspectorId);
+    }
+    for (const row of faiReports) {
+      if (row.preparedById) personIds.add(row.preparedById);
+      if (row.approvedById) personIds.add(row.approvedById);
+    }
+    for (const row of ncrs) {
+      if (row.closedBy) personIds.add(row.closedBy);
+      if (row.mrbApprovedBy) personIds.add(row.mrbApprovedBy);
+    }
+    for (const consumption of lotConsumptions) {
+      for (const cert of consumption.materialLot?.certificates || []) {
+        if (cert.verifiedBy) personIds.add(cert.verifiedBy);
+      }
+    }
+    const users = personIds.size
+      ? await this.prisma.user.findMany({
+          where: { id: { in: [...personIds] } },
+          select: { id: true, displayName: true, username: true },
+        })
+      : [];
+    const userNames = new Map(users.map((user) => [user.id, user.displayName || user.username]));
+    const displayName = (id?: string | null) => (id ? userNames.get(id) || '—' : undefined);
+    for (const row of inspections) row.inspectorName = displayName(row.inspectorId);
+    for (const row of faiReports) {
+      row.preparedByName = displayName(row.preparedById);
+      row.approvedByName = displayName(row.approvedById);
+    }
+    for (const row of ncrs) {
+      row.closedByName = displayName(row.closedBy);
+      row.mrbApprovedByName = displayName(row.mrbApprovedBy);
+    }
+
+    const ncrWorkOrderIds = [...new Set(ncrs.map((ncr) => ncr.workOrderId).filter(Boolean))] as string[];
+    const ncrWorkOrders = ncrWorkOrderIds.length
+      ? await this.prisma.workOrder.findMany({
+          where: { id: { in: ncrWorkOrderIds } },
+          select: { id: true, workOrderNo: true },
+        })
+      : [];
+    const workOrderNames = new Map(ncrWorkOrders.map((workOrder) => [workOrder.id, workOrder.workOrderNo]));
+    for (const ncr of ncrs) {
+      ncr.workOrderNo = ncr.workOrderId ? workOrderNames.get(ncr.workOrderId) || '—' : undefined;
+    }
+
     const certMap = new Map<string, any>();
     for (const consumption of lotConsumptions) {
       for (const cert of consumption.materialLot?.certificates || []) {
         certMap.set(cert.id, {
           ...cert,
           lotNo: consumption.materialLot.lotNo,
+          heatNo: consumption.materialLot.heatNo,
+          oemLotNo: consumption.materialLot.oemLotNo,
+          sourceType: consumption.materialLot.sourceType,
+          countryOfOrigin: consumption.materialLot.countryOfOrigin,
+          dfarsApplicable: consumption.materialLot.dfarsApplicable,
           materialCode: consumption.materialLot.material?.code,
           materialName: consumption.materialLot.material?.name,
+          verifiedByName: displayName(cert.verifiedBy),
         });
       }
     }
@@ -375,9 +499,24 @@ export class ShipmentService {
         releasedAt: shipment.releasedAt,
         salesOrderNo: shipment.salesOrder?.orderNo,
         customerName: shipment.salesOrder?.customer?.name,
+        customerPoNo: shipment.salesOrder?.customerPoNo,
+        deliveryAddress: shipment.salesOrder?.deliveryAddress || shipment.salesOrder?.customer?.address,
+        carrier: shipment.carrier,
+        logisticsNo: shipment.logisticsNo,
+        packageCount: shipment.packageCount,
+        netWeight: shipment.netWeight,
+        grossWeight: shipment.grossWeight,
+        packageDimensions: shipment.packageDimensions,
+        shippingMarks: shipment.shippingMarks,
       },
       blockers,
       items: shipment.items,
+      downloadableDocuments: this.getDownloadableDocuments(shipment, this.deliverableEvidence({
+        inspections,
+        faiReports,
+        materialCertificates: [...certMap.values()],
+        ncrs,
+      })),
       inspections,
       ncrs,
       faiReports,
@@ -418,7 +557,7 @@ export class ShipmentService {
     const cocNo = await this.numberingService.generateShipmentCocNo();
 
     const documents: {
-      docType: string;
+      docType: ShipmentDocType;
       docNo: string;
       title?: string;
       issuedAt?: Date;
@@ -457,7 +596,7 @@ export class ShipmentService {
         docNo: fai.faiNo,
         title: 'AS9102 首件检验报告',
         issuedAt: fai.approvedAt || fai.createdAt,
-        issuedBy: fai.approvedBy || fai.preparedBy || undefined,
+        issuedBy: fai.approvedById || fai.preparedById || undefined,
         verified: true,
       });
     }
@@ -482,29 +621,51 @@ export class ShipmentService {
         verified: true,
       });
     }
+    documents.push(
+      {
+        docType: 'DELIVERY_NOTE',
+        docNo: `${shipment.shipmentNo}-DN`,
+        title: '送货单（Delivery Note）',
+        issuedAt: new Date(),
+        issuedBy,
+        verified: true,
+      },
+      {
+        docType: 'PACKING_LIST',
+        docNo: `${shipment.shipmentNo}-PL`,
+        title: '装箱单（Packing List）',
+        issuedAt: new Date(),
+        issuedBy,
+        verified: true,
+      },
+    );
 
-    // ── MinIO 随货：为每个文档类型动态生成 PDF 并上传 ──────────
+    // MinIO 仅作为可选归档；下载接口始终按需生成 PDF，不依赖对象存储可用性。
     for (const doc of documents) {
       try {
-        const pdfBuffer = await this.buildDocumentPdf(doc.docType as any, {
-          shipment,
-          cocNo,
-          issuedBy,
-          remarks: dto.remarks,
-          inspections: check.inspections,
-          faiReports: check.faiReports,
-          materialCertificates: check.materialCertificates,
-          ncrs: check.ncrs,
-        });
-        if (pdfBuffer) {
-          const fileName = `${doc.docType}-${doc.docNo}.pdf`;
-          const obj = await this.storageService.upload(pdfBuffer, fileName, 'application/pdf', 'shipments');
-          doc.storageKey = obj.key;
-          doc.fileName = fileName;
-        }
+        const generated = await this.pdfService.generate(
+          doc.docType,
+          {
+            shipment: { ...shipment, cocNo, releaseStatus: 'RELEASED' },
+            inspections: check.inspections,
+            faiReports: check.faiReports,
+            materialCertificates: check.materialCertificates,
+            ncrs: check.ncrs,
+            items: check.items,
+          },
+          { docNo: doc.docNo, issuedBy, remarks: dto.remarks, issuedAt: doc.issuedAt },
+        );
+        doc.fileName = generated.fileName;
+        const obj = await this.storageService.upload(
+          generated.buffer,
+          generated.fileName,
+          'application/pdf',
+          'shipments',
+        );
+        doc.storageKey = obj.key;
       } catch (err) {
         this.logger.warn(
-          `文档 PDF 上传跳过（shipment=${shipment.id}, docType=${doc.docType}, docNo=${doc.docNo}）: ${(err as Error).message}`,
+          `文档 PDF 归档跳过（shipment=${shipment.id}, docType=${doc.docType}, docNo=${doc.docNo}）: ${(err as Error).message}`,
         );
       }
     }
@@ -543,14 +704,8 @@ export class ShipmentService {
   }
 
   async findDocuments(shipmentId: string) {
-    const shipment = await this.prisma.shipment.findUnique({ where: { id: shipmentId } });
-    if (!shipment) {
-      throw new NotFoundException('发货单不存在');
-    }
-    return this.prisma.shipmentDocument.findMany({
-      where: { shipmentId },
-      orderBy: { createdAt: 'asc' },
-    });
+    const check = await this.getReleaseCheck(shipmentId);
+    return check.downloadableDocuments;
   }
 
   /** 新增发货明细：登记成品批次号/序列号，关联完工工单 */
@@ -568,6 +723,7 @@ export class ShipmentService {
 
     const lotNo = (dto.lotNo || '').trim();
     const serialNo = (dto.serialNo || '').trim();
+    const packageNo = (dto.packageNo || '').trim();
     if (!lotNo && !serialNo) {
       throw new BadRequestException('必须填写成品批次号或序列号');
     }
@@ -642,6 +798,7 @@ export class ShipmentService {
         productId,
         lotNo: lotNo || null,
         serialNo: serialNo || null,
+        packageNo: packageNo || null,
         quantity: qty,
         remarks: (dto.remarks || '').trim() || undefined,
       },
@@ -725,247 +882,209 @@ export class ShipmentService {
     return { success: true };
   }
 
-  // ──────────────────────────────────────────────────────────────
-  // PDF 生成体系（PDFKit，纯 Node.js 无外部依赖）
-  // ──────────────────────────────────────────────────────────────
-
-  /**
-   * 统一入口：根据 docType 分发到对应 PDF 模板。
-   * 返回 Buffer，失败时返回 null 让外层 try-catch 处理。
-   */
-  private async buildDocumentPdf(
-    docType: 'COC' | 'INSPECTION_REPORT' | 'FAI_REPORT' | 'MATERIAL_CERT' | 'NCR',
-    ctx: {
-      shipment: any;
-      cocNo: string;
-      issuedBy: string;
-      remarks?: string;
-      inspections: any[];
-      faiReports: any[];
-      materialCertificates: any[];
-      ncrs: any[];
+  /** 可下载目录：标准送货/装箱单始终可生成，CoC 仅在放行后提供。 */
+  private getDownloadableDocuments(
+    shipment: any,
+    evidence: { inspections: any[]; faiReports: any[]; materialCertificates: any[]; ncrs: any[] } = {
+      inspections: [],
+      faiReports: [],
+      materialCertificates: [],
+      ncrs: [],
     },
-  ): Promise<Buffer | null> {
-    switch (docType) {
-      case 'COC':
-        return this.renderCocPdf(ctx);
-      case 'INSPECTION_REPORT':
-        return this.renderInspectionPdf(ctx);
-      case 'FAI_REPORT':
-        return this.renderFaiPdf(ctx);
-      case 'MATERIAL_CERT':
-        return this.renderMaterialCertPdf(ctx);
-      case 'NCR':
-        return this.renderNcrPdf(ctx);
-      default:
-        return null;
+  ) {
+    const result: any[] = [
+      {
+        docType: 'DELIVERY_NOTE',
+        docNo: `${shipment.shipmentNo}-DN`,
+        title: '送货单 / Delivery Note',
+        verified: shipment.releaseStatus === 'RELEASED',
+        available: true,
+      },
+      {
+        docType: 'PACKING_LIST',
+        docNo: `${shipment.shipmentNo}-PL`,
+        title: '装箱单 / Packing List',
+        verified: shipment.releaseStatus === 'RELEASED',
+        available: true,
+      },
+    ];
+    if (shipment.releaseStatus === 'RELEASED') {
+      result.push({
+        docType: 'COC',
+        docNo: shipment.cocNo || `${shipment.shipmentNo}-COC`,
+        title: '产品合格证明 / CoC',
+        issuedAt: shipment.releasedAt,
+        issuedBy: shipment.authorizedRep,
+        verified: true,
+        available: true,
+      });
     }
+
+    const addEvidence = (type: ShipmentDocType, rows: any[], title: (row: any) => string, include = (_row: any) => true) => {
+      for (const row of rows) {
+        if (!include(row)) continue;
+        const docNo = this.documentNumber(row, type);
+        const archived = (shipment.documents || []).find(
+          (doc: any) => doc.docType === type && doc.docNo === docNo,
+        );
+        result.push({
+          id: archived?.id || `${type}-${row.id || docNo}`,
+          docType: type,
+          docNo,
+          title: title(row),
+          issuedAt: archived?.issuedAt || row.inspectedAt || row.approvedAt || row.issuedAt || row.closedAt || row.createdAt,
+          issuedBy: archived?.issuedBy || row.inspectorId || row.approvedById || row.issuer || row.closedBy,
+          verified: archived?.verified ?? row.verified ?? true,
+          storageKey: archived?.storageKey || null,
+          fileName: archived?.fileName || null,
+          available: true,
+        });
+      }
+    };
+    addEvidence('INSPECTION_REPORT', evidence.inspections, (row) => `${row.inspectionType} 检验报告（${row.result}）`);
+    addEvidence('FAI_REPORT', evidence.faiReports, () => '首件检验报告 / AS9102 style');
+    addEvidence('MATERIAL_CERT', evidence.materialCertificates, (row) => `${row.certType} · 批次 ${row.lotNo}`);
+    addEvidence('NCR', evidence.ncrs, (row) => `不合格品处置 · ${row.disposition || row.status}`);
+    return result;
   }
 
-  /** PDFKit 通用初始化 — 加入页头 & 页脚 */
-  private initPdf(title: string, subtitle?: string): PDFKit.PDFDocument {
-    const doc = new PDFDocument({ size: 'A4', margin: 50 });
-    doc.registerFont('Helvetica', 'Helvetica');
-    doc.font('Helvetica-Bold').fontSize(22).text(title, { align: 'center' });
-    if (subtitle) {
-      doc.moveDown(0.3).font('Helvetica').fontSize(11).fillColor('#555').text(subtitle, { align: 'center' });
-    }
-    doc.moveDown(0.8);
-    doc.font('Helvetica').fontSize(10).fillColor('#000');
-    return doc;
+  private deliverableEvidence(check: any) {
+    return {
+      inspections: (check.inspections || []).filter((row: any) => ['PASSED', 'WAIVED'].includes(row.result)),
+      faiReports: (check.faiReports || []).filter((row: any) => row.status === 'APPROVED'),
+      materialCertificates: check.materialCertificates || [],
+      ncrs: (check.ncrs || []).filter((row: any) => row.status === 'CLOSED'),
+    };
   }
 
-  /** 统一收集 PDF Buffer 的辅助方法 */
-  private collectPdfBuffer(doc: PDFKit.PDFDocument): Promise<Buffer> {
-    return new Promise((resolve, reject) => {
-      const chunks: Buffer[] = [];
-      doc.on('data', (chunk: Buffer) => chunks.push(chunk));
-      doc.on('end', () => resolve(Buffer.concat(chunks)));
-      doc.on('error', reject);
-      doc.end();
+  /** 实时生成并下载交付 PDF；MinIO 仅用于可选归档，不是下载的前置条件。 */
+  async downloadDocument(
+    shipmentId: string,
+    docType: string,
+    docNo: string | undefined,
+    userId: string,
+    stampRequested = false,
+    origin?: string,
+  ) {
+    if (!this.pdfService.isSupported(docType)) {
+      throw new BadRequestException(`不支持的交付文件类型：${docType}`);
+    }
+    const shipment = await this.findShipment(shipmentId);
+    const check = await this.getReleaseCheck(shipmentId);
+    const evidence = this.deliverableEvidence(check);
+    const isStandard = ['DELIVERY_NOTE', 'PACKING_LIST', 'COC'].includes(docType);
+    let qualityRows: any[] = [];
+
+    if (docType === 'COC' && shipment.releaseStatus !== 'RELEASED') {
+      throw new BadRequestException('产品尚未放行，CoC 尚不可下载；可先下载送货单和装箱单草稿');
+    }
+    if (!isStandard) {
+      qualityRows = {
+        INSPECTION_REPORT: evidence.inspections,
+        FAI_REPORT: evidence.faiReports,
+        MATERIAL_CERT: evidence.materialCertificates,
+        NCR: evidence.ncrs,
+      }[docType] || [];
+      if (!qualityRows.length) {
+        throw new NotFoundException(`发货单 ${shipment.shipmentNo} 没有可导出的 ${docType} 记录`);
+      }
+      if (docNo && !qualityRows.some((row) => this.documentNumber(row, docType) === docNo)) {
+        throw new NotFoundException(`文件编号 ${docNo} 不属于该发货单或尚未批准/关闭`);
+      }
+      if (!docNo && qualityRows.length > 1) {
+        throw new BadRequestException(`该发货单有多份 ${docType} 记录，请通过 docNo 指定要下载的文件编号`);
+      }
+    }
+
+    // 单条质量记录可省略 docNo；多条时必须显式选择，避免汇总内容误用第一条归档编号。
+    const selectedDocNo = isStandard
+      ? undefined
+      : docNo || this.documentNumber(qualityRows[0], docType);
+    const archived = selectedDocNo
+      ? shipment.documents.find((doc) => doc.docType === docType && doc.docNo === selectedDocNo)
+      : shipment.documents.find((doc) => doc.docType === docType);
+    const company = await this.companyService.getBranding();
+    const verificationNo = this.verificationService.createVerificationNo();
+    const verifyUrl = this.buildVerificationUrl(company?.verifyBaseUrl, verificationNo, origin);
+    const generated = await this.pdfService.generate(
+      docType,
+      {
+        shipment,
+        ...evidence,
+        items: shipment.items,
+      },
+      {
+        docNo: selectedDocNo || archived?.docNo || undefined,
+        issuedBy: archived?.issuedBy || shipment.authorizedRep || undefined,
+        remarks: shipment.releaseRemarks || undefined,
+        issuedAt: archived?.issuedAt || shipment.releasedAt || undefined,
+        company,
+        verification: { verificationNo, verifyUrl },
+        stamp: stampRequested,
+      },
+    );
+
+    // 先持久化最终 PDF 的哈希，再向客户端返回文件；保存失败时不产生“可下载但无法验真”的副本。
+    const { pdfSha256 } = await this.verificationService.issue({
+      verificationNo,
+      shipmentId,
+      shipmentNo: shipment.shipmentNo,
+      docType,
+      docNo: generated.docNo,
+      fileName: generated.fileName,
+      pdfBuffer: generated.buffer,
+      issuedBy: userId,
+      stampApplied: generated.stampApplied,
+      documentStatus: shipment.releaseStatus === 'RELEASED' ? 'RELEASED' : 'DRAFT',
     });
+
+    await this.auditService.log(
+      userId,
+      'DOWNLOAD_SHIPMENT_PDF',
+      'Shipment',
+      shipmentId,
+      null,
+      {
+        docType,
+        docNo: generated.docNo,
+        fileName: generated.fileName,
+        verificationNo,
+        pdfSha256,
+        stampApplied: generated.stampApplied,
+      },
+    );
+
+    return { ...generated, shipment, verificationNo, pdfSha256, verifyUrl };
   }
 
-  /** 写入键值对信息块 */
-  private writeInfoBlock(doc: PDFKit.PDFDocument, rows: [string, any][]): void {
-    const col1W = 160;
-    for (const [key, value] of rows) {
-      doc.font('Helvetica-Bold').fontSize(10).text(`${key}:`, 50, doc.y, { continued: true });
-      doc.font('Helvetica').text(` ${value ?? '-'}`, col1W, doc.y, { continued: false });
-      doc.moveDown(0.15);
+  private buildVerificationUrl(configuredBase: string | null | undefined, verificationNo: string, origin?: string): string {
+    let base = String(configuredBase || '').trim().replace(/\/+$/, '');
+    if (!base) base = String(process.env.FRONTEND_BASE_URL || '').trim().replace(/\/+$/, '');
+    if (!base && process.env.NODE_ENV !== 'production') {
+      const candidate = String(origin || '').trim().replace(/\/+$/, '');
+      if (/^https?:\/\/[^\s/]+$/i.test(candidate)) base = candidate;
     }
-    doc.moveDown(0.3);
-  }
-
-  /** 写入 PDFKit 表格 */
-  private writeTable(
-    doc: PDFKit.PDFDocument,
-    headers: string[],
-    rows: any[][],
-    colWidths?: number[],
-  ): void {
-    const pageW = 595 - 100; // A4 宽 - 左右 margin
-    const cw = colWidths || headers.map(() => pageW / headers.length);
-    let y = doc.y;
-    // 表头
-    doc.font('Helvetica-Bold').fontSize(9);
-    let x = 50;
-    for (let i = 0; i < headers.length; i++) {
-      doc.text(headers[i], x, y, { width: cw[i], align: 'left' });
-      x += cw[i];
-    }
-    y = doc.y + 2;
-    doc.moveTo(50, y).lineTo(50 + pageW, y).strokeColor('#ccc').lineWidth(0.5).stroke();
-    y += 4;
-    // 表体
-    doc.font('Helvetica').fontSize(9);
-    for (const row of rows) {
-      if (y > 780) { doc.addPage(); y = 50; }
-      x = 50;
-      for (let i = 0; i < row.length; i++) {
-        doc.text(String(row[i] ?? '-'), x, y, { width: cw[i], align: 'left' });
-        x += cw[i];
+    if (!base) {
+      if (process.env.NODE_ENV === 'production') {
+        throw new BadRequestException('生产环境未配置公开验真地址，请先在公司资料中设置 HTTPS 验真 URL，或配置 FRONTEND_BASE_URL');
       }
-      y += 12;
+      base = 'http://localhost:5173';
     }
-    doc.moveDown(0.4);
-  }
-
-  private fmt = (d: any) => (d ? new Date(d).toISOString().slice(0, 10) : '-');
-  private now = () => new Date();
-
-  // ── COC PDF ──
-  private renderCocPdf(ctx: {
-    shipment: any; cocNo: string; issuedBy: string; remarks?: string;
-    inspections: any[]; faiReports: any[]; materialCertificates: any[]; ncrs: any[];
-  }): Promise<Buffer> {
-    const { shipment, cocNo, issuedBy, remarks, inspections, faiReports, materialCertificates, ncrs } = ctx;
-    const doc = this.initPdf('产品合格证明', 'Certificate of Conformity');
-    this.writeInfoBlock(doc, [
-      ['CoC 编号', cocNo],
-      ['发货单号', shipment.shipmentNo],
-      ['销售订单', shipment.salesOrder?.orderNo],
-      ['客户', shipment.salesOrder?.customer?.name],
-      ['发行日期', this.fmt(this.now())],
-      ['授权放行代表', issuedBy],
-    ]);
-    if (remarks) { doc.moveDown(0.2); doc.font('Helvetica-Oblique').fontSize(10).text(`备注: ${remarks}`); doc.moveDown(0.2); }
-
-    doc.font('Helvetica-Bold').fontSize(11).fillColor('#1a5'); doc.text('交付声明'); doc.moveDown(0.1); doc.fillColor('#000');
-    doc.font('Helvetica').fontSize(9.5).text('本证明所附产品符合订单要求的规格与质量标准，已通过公司内部质量体系（AS9100 / NADCAP）规定的全部必检项目。', 50, doc.y, { width: 495 });
-    doc.moveDown(0.5);
-
-    if (inspections.length) { doc.font('Helvetica-Bold').fontSize(11).text('终检结果'); doc.moveDown(0.2); this.writeTable(doc, ['检验单号', '类型', '结果', '日期'], inspections.map(i => [i.inspectionNo, i.inspectionType, i.result, this.fmt(i.inspectedAt)])); }
-    if (faiReports.length) { doc.font('Helvetica-Bold').fontSize(11).text('首件检验（FAI）'); doc.moveDown(0.2); this.writeTable(doc, ['FAI 编号', '状态', '批准日期'], faiReports.map(f => [f.faiNo, f.status, this.fmt(f.approvedAt)])); }
-    if (materialCertificates.length) { doc.font('Helvetica-Bold').fontSize(11).text('材料证书'); doc.moveDown(0.2); this.writeTable(doc, ['证书编号', '类型', '批次号', '发行方', '已验证'], materialCertificates.map(c => [c.certNo, c.certType, c.lotNo, c.issuer, c.verified ? '是' : '否'])); }
-    const closedNcrs = ncrs.filter(n => n.status === 'CLOSED');
-    if (closedNcrs.length) { doc.font('Helvetica-Bold').fontSize(11).text('关闭的不合格品（NCR）'); doc.moveDown(0.2); this.writeTable(doc, ['NCR 编号', '处置方式', '关闭日期'], closedNcrs.map(n => [n.ncrNo, n.disposition, this.fmt(n.closedAt)])); }
-
-    doc.moveDown(0.5); doc.font('Helvetica-Oblique').fontSize(8).fillColor('#888');
-    doc.text('本文件由 AeroMachiningOS 系统自动生成，作为交付文件包的一部分随货发出。', { align: 'center' });
-    return this.collectPdfBuffer(doc);
-  }
-
-  // ── Inspection Report PDF ──
-  private renderInspectionPdf(ctx: {
-    shipment: any; issuedBy: string; inspections: any[];
-  }): Promise<Buffer> {
-    const doc = this.initPdf('终检报告', 'Inspection Report');
-    this.writeInfoBlock(doc, [
-      ['发货单号', ctx.shipment.shipmentNo],
-      ['销售订单', ctx.shipment.salesOrder?.orderNo],
-      ['客户', ctx.shipment.salesOrder?.customer?.name],
-      ['生成日期', this.fmt(this.now())],
-      ['签署人', ctx.issuedBy],
-    ]);
-    if (!ctx.inspections.length) { doc.font('Helvetica').fontSize(10).fillColor('#888').text('本发货单未包含终检记录。'); return this.collectPdfBuffer(doc); }
-    for (const insp of ctx.inspections) {
-      doc.font('Helvetica-Bold').fontSize(11).fillColor('#1a5').text(`${insp.inspectionNo} — ${insp.inspectionType}`).fillColor('#000');
-      this.writeInfoBlock(doc, [
-        ['检验结果', insp.result],
-        ['检验日期', this.fmt(insp.inspectedAt)],
-        ['工单号', insp.workOrderId],
-        ['备注', insp.remarks],
-      ]);
-      if (insp.defects?.length) {
-        this.writeTable(doc, ['缺陷编号', '描述', '严重度', '处置'], insp.defects.map((d: any) => [d.defectNo, d.description, d.severity, d.disposition]));
-      }
-      if (insp.characteristicResults?.length) {
-        this.writeTable(doc, ['特性', '规格下限', '实测值', '规格上限', '结果'],
-          insp.characteristicResults.map((c: any) => [c.characteristicName, c.specMin, c.actualValue, c.specMax, c.result]));
-      }
-      doc.moveDown(0.3);
+    // 管理员可配置站点根地址、/verify 或完整副本链接，避免重复拼接。
+    let verifyBase = `${base}/verify`;
+    if (/\/verify$/.test(base)) {
+      verifyBase = base;
+    } else if (/\/verify\/[^/]+$/.test(base)) {
+      verifyBase = base.replace(/\/[^/]+$/, '');
     }
-    return this.collectPdfBuffer(doc);
+    return `${verifyBase}/${encodeURIComponent(verificationNo)}`;
   }
 
-  // ── FAI Report PDF ──
-  private renderFaiPdf(ctx: {
-    shipment: any; issuedBy: string; faiReports: any[];
-  }): Promise<Buffer> {
-    const doc = this.initPdf('首件检验报告', 'First Article Inspection Report');
-    this.writeInfoBlock(doc, [
-      ['发货单号', ctx.shipment.shipmentNo],
-      ['销售订单', ctx.shipment.salesOrder?.orderNo],
-      ['客户', ctx.shipment.salesOrder?.customer?.name],
-      ['生成日期', this.fmt(this.now())],
-    ]);
-    if (!ctx.faiReports.length) { doc.font('Helvetica').fontSize(10).fillColor('#888').text('本发货单未包含 FAI 报告。'); return this.collectPdfBuffer(doc); }
-    for (const fai of ctx.faiReports) {
-      doc.font('Helvetica-Bold').fontSize(11).fillColor('#1a5').text(`${fai.faiNo} — ${fai.faiType}`).fillColor('#000');
-      this.writeInfoBlock(doc, [
-        ['状态', fai.status], ['产品', fai.productId], ['序列号/批次', fai.serialNo || fai.lotNo],
-        ['编制人', fai.preparedById], ['编制日期', this.fmt(fai.preparedAt)],
-        ['批准人', fai.approvedById], ['批准日期', this.fmt(fai.approvedAt)], ['备注', fai.remarks],
-      ]);
-      if (fai.previousFaiId) doc.font('Helvetica-Oblique').fontSize(9).fillColor('#888').text(`修订自 ${fai.previousFaiId}`).fillColor('#000');
-      doc.moveDown(0.4);
-    }
-    return this.collectPdfBuffer(doc);
-  }
-
-  // ── Material Certificate PDF ──
-  private renderMaterialCertPdf(ctx: {
-    shipment: any; issuedBy: string; materialCertificates: any[];
-  }): Promise<Buffer> {
-    const doc = this.initPdf('材料证书汇总', 'Material Certificates Summary');
-    this.writeInfoBlock(doc, [
-      ['发货单号', ctx.shipment.shipmentNo],
-      ['销售订单', ctx.shipment.salesOrder?.orderNo],
-      ['生成日期', this.fmt(this.now())],
-      ['签发人', ctx.issuedBy],
-    ]);
-    if (!ctx.materialCertificates.length) { doc.font('Helvetica').fontSize(10).fillColor('#888').text('本发货单未包含材料证书。'); return this.collectPdfBuffer(doc); }
-    this.writeTable(doc, ['证书编号', '类型', '批次号', '发行方', '发行日期', '有效期至', '已验证'],
-      ctx.materialCertificates.map(c => [c.certNo, c.certType, c.lotNo, c.issuer, this.fmt(c.issuedAt), this.fmt(c.validUntil), c.verified ? '是' : '否']));
-    doc.moveDown(0.5); doc.font('Helvetica-Oblique').fontSize(9).fillColor('#c55');
-    doc.text(`共 ${ctx.materialCertificates.filter(c => c.verified).length}/${ctx.materialCertificates.length} 份证书已校验通过。`);
-    return this.collectPdfBuffer(doc);
-  }
-
-  // ── NCR PDF ──
-  private renderNcrPdf(ctx: {
-    shipment: any; issuedBy: string; ncrs: any[];
-  }): Promise<Buffer> {
-    const doc = this.initPdf('不合格品处置汇总', 'Non-Conformance Summary');
-    this.writeInfoBlock(doc, [
-      ['发货单号', ctx.shipment.shipmentNo],
-      ['销售订单', ctx.shipment.salesOrder?.orderNo],
-      ['生成日期', this.fmt(this.now())],
-      ['签发人', ctx.issuedBy],
-    ]);
-    const closed = ctx.ncrs.filter(n => n.status === 'CLOSED');
-    if (!closed.length) { doc.font('Helvetica').fontSize(10).fillColor('#888').text('本发货单无已关闭的 NCR 记录。'); return this.collectPdfBuffer(doc); }
-    for (const ncr of closed) {
-      doc.font('Helvetica-Bold').fontSize(11).fillColor('#c55').text(ncr.ncrNo).fillColor('#000');
-      this.writeInfoBlock(doc, [
-        ['状态', ncr.status], ['严重度', ncr.severity], ['发现日期', this.fmt(ncr.createdAt)],
-        ['处置方式', ncr.disposition], ['MRB 批准人', ncr.mrbApprovedBy],
-        ['关闭日期', this.fmt(ncr.closedAt)], ['关闭人', ncr.closedBy],
-        ['描述', ncr.description], ['根本原因', ncr.rootCause], ['纠正措施', ncr.correctiveAction],
-      ]);
-      doc.moveDown(0.3);
-    }
-    return this.collectPdfBuffer(doc);
+  private documentNumber(row: any, docType: string): string {
+    if (docType === 'INSPECTION_REPORT') return row.inspectionNo;
+    if (docType === 'FAI_REPORT') return row.faiNo;
+    if (docType === 'MATERIAL_CERT') return row.certNo;
+    if (docType === 'NCR') return row.ncrNo;
+    return row.docNo;
   }
 }

@@ -14,6 +14,12 @@ const routes = [
     meta: { requiresAuth: false },
   },
   {
+    path: '/verify/:verificationNo?',
+    name: 'DocumentVerify',
+    component: () => import('../views/verify/DocumentVerify.vue'),
+    meta: { requiresAuth: false },
+  },
+  {
     path: '/',
     component: () => import('../layouts/MainLayout.vue'),
     meta: { requiresAuth: true },
@@ -137,6 +143,11 @@ const routes = [
         path: 'finance',
         name: 'Finance',
         component: () => import('../views/finance/Finance.vue'),
+      },
+      {
+        path: 'company',
+        name: 'CompanyProfile',
+        component: () => import('../views/system/CompanyProfile.vue'),
       },
       {
         path: 'users',

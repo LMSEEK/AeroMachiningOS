@@ -3,13 +3,17 @@ import { NestFactory } from '@nestjs/core';
 import { ValidationPipe, Logger } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AppModule } from './app.module';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { PrismaService } from './prisma/prisma.service';
 import { AllExceptionsFilter } from './common/filters/http-exception.filter';
 import { RequestLoggingInterceptor } from './common/interceptors/request-logging.interceptor';
 
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  // 图片以 data URL 保存（原图限 2 MB）；放宽 JSON 上限以容纳 base64 开销。
+  app.useBodyParser('json', { limit: '6mb' });
+  app.useBodyParser('urlencoded', { extended: true, limit: '6mb' });
 
   // Swagger 文档：开发环境和生产环境均可访问，但生产环境可通过 DISABLE_SWAGGER=true 关闭
   const disableSwagger = process.env.DISABLE_SWAGGER === 'true';
@@ -73,7 +77,7 @@ async function bootstrap() {
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
       allowedHeaders: ['Content-Type', 'Authorization', 'X-Request-Id'],
-      exposedHeaders: ['X-Request-Id'],
+      exposedHeaders: ['X-Request-Id', 'Content-Disposition', 'X-Verification-No', 'X-PDF-SHA256', 'X-Verification-Url'],
       maxAge: 86400,
     });
   } else if (process.env.NODE_ENV === 'production') {
@@ -83,7 +87,11 @@ async function bootstrap() {
     app.enableCors({ origin: false });
   } else {
     // 开发环境未配置时允许本机联调
-    app.enableCors({ origin: true, credentials: true });
+    app.enableCors({
+      origin: true,
+      credentials: true,
+      exposedHeaders: ['X-Request-Id', 'Content-Disposition', 'X-Verification-No', 'X-PDF-SHA256', 'X-Verification-Url'],
+    });
   }
 
   app.useGlobalPipes(

@@ -140,6 +140,7 @@ describe('AuthService', () => {
       const result = await svc.login('u', 'p', '1.2.3.4');
       expect(result.access_token).toBe('access-token');
       expect(result.refresh_token).toBeTruthy();
+      expect(result.user.roleCode).toBe('ADMIN');
       expect(jwtService.sign).toHaveBeenCalled();
       expect(loginRateLimitService.recordSuccess).toHaveBeenCalledWith('1.2.3.4', 'u');
       expect(prisma.user.update).toHaveBeenCalledWith(expect.objectContaining({

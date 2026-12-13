@@ -322,23 +322,37 @@ function formatTime(time: string) {
   return dayjs(time).format('YYYY-MM-DD HH:mm')
 }
 
-async function fetchData() {
+async function loadSection<T>(
+  section: string,
+  request: () => Promise<{ data: T }>,
+  applyData: (data: T) => void,
+) {
   try {
-    const [statsRes, productionRes, qualityRes, activitiesRes, woRes] = await Promise.all([
-      dashboardApi.stats(),
-      dashboardApi.production(),
-      dashboardApi.quality(),
-      dashboardApi.recentActivities(10),
-      dashboardApi.workOrderBreakdown(),
-    ])
-    stats.value = statsRes.data
-    productionStats.value = productionRes.data
-    qualityStats.value = qualityRes.data
-    activities.value = activitiesRes.data
-    woBreakdown.value = woRes.data || []
+    const response = await request()
+    applyData(response.data)
   } catch (error) {
-    console.error('Failed to fetch dashboard data:', error)
+    console.error(`Failed to fetch dashboard ${section}:`, error)
   }
+}
+
+async function fetchData() {
+  await Promise.all([
+    loadSection('stats', () => dashboardApi.stats(), data => {
+      stats.value = data
+    }),
+    loadSection('production', () => dashboardApi.production(), data => {
+      productionStats.value = data
+    }),
+    loadSection('quality', () => dashboardApi.quality(), data => {
+      qualityStats.value = data
+    }),
+    loadSection('activities', () => dashboardApi.recentActivities(10), data => {
+      activities.value = data
+    }),
+    loadSection('work orders', () => dashboardApi.workOrderBreakdown(), data => {
+      woBreakdown.value = data || []
+    }),
+  ])
 }
 
 onMounted(() => {

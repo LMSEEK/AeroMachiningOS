@@ -435,10 +435,37 @@ export const mrpApi = {
   materialDetail: (materialId: string) => api.get(`/mrp/materials/${materialId}`),
 }
 
+export const companyApi = {
+  getProfile: () => api.get('/company/profile'),
+  updateProfile: (data: any) => api.patch('/company/profile', data),
+  listVerifications: (shipmentId: string) =>
+    api.get(`/company/verifications/shipment/${encodeURIComponent(shipmentId)}`),
+  revokeOne: (verificationNo: string, reason: string) =>
+    api.post(`/company/verifications/${encodeURIComponent(verificationNo)}/revoke`, { reason }),
+  revokeDocument: (data: { shipmentId: string; docType: string; docNo: string; reason: string }) =>
+    api.post('/company/verifications/revoke-document', data),
+}
+
+// 公开验真不能使用带 401 跳登录拦截器的内部 api 实例。
+export const publicVerificationApi = {
+  get: (verificationNo: string) =>
+    axios.get(`${api.defaults.baseURL}/public/verify/${encodeURIComponent(verificationNo)}`, { timeout: 30000 }),
+  verifyPdf: (verificationNo: string, file: File) => {
+    const formData = new FormData()
+    formData.append('file', file)
+    return axios.post(
+      `${api.defaults.baseURL}/public/verify/${encodeURIComponent(verificationNo)}/pdf`,
+      formData,
+      { timeout: 60000, maxContentLength: 12 * 1024 * 1024 },
+    )
+  },
+}
+
 export const shipmentApi = {
   findAll: (params?: any) => api.get('/shipment', { params }),
   findOne: (id: string) => api.get(`/shipment/${id}`),
   create: (data: any) => api.post('/shipment', data),
+  update: (id: string, data: any) => api.patch(`/shipment/${id}`, data),
   ship: (id: string) => api.post(`/shipment/${id}/ship`),
   sign: (id: string, data: any) => api.post(`/shipment/${id}/sign`, data),
   /** 新增发货明细（成品批次/序列号） */
@@ -449,8 +476,15 @@ export const shipmentApi = {
   releaseCheck: (id: string) => api.get(`/shipment/${id}/release-check`),
   /** 产品放行并生成 CoC */
   release: (id: string, data: any) => api.post(`/shipment/${id}/release`, data),
-  /** 交付文件包清单 */
+  /** 可下载交付文件目录 */
   documents: (id: string) => api.get(`/shipment/${id}/documents`),
+  /** 实时生成并下载指定 PDF；docNo 用于选择具体检验/FAI/证书/NCR */
+  downloadDocument: (id: string, docType: string, docNo?: string, stamp = false) =>
+    api.get(`/shipment/${id}/documents/${encodeURIComponent(docType)}/download`, {
+      params: { ...(docNo ? { docNo } : {}), ...(stamp ? { stamp: 'true' } : {}) },
+      responseType: 'blob',
+      timeout: 60000,
+    }),
 }
 
 export const financeApi = {

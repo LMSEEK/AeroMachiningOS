@@ -1,4 +1,4 @@
-# 24 NestJS 模块职责地图
+# 23 个 AppModule 业务模块 + Common 全局模块职责地图
 
 > `app.module.ts` 导入顺序 · Common 模块全局注入（不在 AppModule 显式导入）
 > 后端根：`c:\Users\limar\Documents\Trae_Workspaces\AeroMachiningOS\backend\src`
@@ -31,6 +31,7 @@
 | 20 | GaugesModule | `gauges/` | 量具信息 / 校准记录 | `gauges.controller.ts` |
 | 21 | WorkCentersModule | `work-centers/` | 工作中心 CRUD | `work-centers.controller.ts` |
 | 22 | StorageModule | `storage/` | MinIO 文件上传 / 下载 / 删除 | `files.controller.ts` |
+| 23 | CompanyModule | `company/` | 公司资料与图片、PDF 副本签发/验真/吊销；公开验真无需 JWT | `company.controller.ts` + `public-verification.controller.ts` |
 | (common) | Common 模块 | `common/` | 审计 / 编号生成 / 质量门 / 电子签名 / 密码工具 / 数据保留 / 供应商批准 / 告警通知（全局注入，不在 AppModule 导入） | `audit.controller.ts` + `retention.controller.ts` |
 
 ## 模块依赖关系
@@ -71,6 +72,7 @@ graph TD
 
     subgraph 系统
         Storage[StorageModule]
+        Company[CompanyModule]
     end
 
     Auth --> Users
@@ -122,6 +124,7 @@ graph TD
     Inv --> Master
     Qual --> Prod
     Ship --> Prod
+    Ship --> Company
     Trace --> Master
 ```
 
@@ -132,3 +135,4 @@ graph TD
 - **Redis**：Auth 用（限流计数、Refresh Token 黑名单）+ 通用热点缓存
 - **MinIO**：仅 StorageModule 直接使用，其余模块通过 Storage 间接存取
 - **Common 模块**：全局注入，提供跨模块通用 service（audit / signature / sequence / retention）
+- **CompanyModule**：公司资料与验真记录存 PostgreSQL；ShipmentModule 复用品牌读取和副本签发服务，公开验真 Controller 不挂 JWT/Roles 守卫

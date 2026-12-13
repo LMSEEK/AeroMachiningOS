@@ -187,6 +187,7 @@ export class AuthService {
           username: user.username,
           displayName: user.displayName,
           role: userRole?.name,
+          roleCode: userRole?.code,
           permissions,
         },
       };
@@ -297,6 +298,7 @@ export class AuthService {
       username: user.username,
       displayName: user.displayName,
       role: userRole?.name,
+      roleCode: userRole?.code,
       permissions,
     };
   }

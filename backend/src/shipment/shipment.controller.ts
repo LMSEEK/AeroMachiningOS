@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, Res, StreamableFile, UseGuards } from '@nestjs/common';
 import { ShipmentService, CreateShipmentDto, UpdateShipmentDto, SignShipmentDto, CreateShipmentItemDto, ReleaseShipmentDto } from './shipment.service';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
@@ -53,10 +53,40 @@ export class ShipmentController {
   }
 
   /** 交付文件包清单 */
-  @ApiOperation({ summary: '发货单交付文件包清单（CoC / 检验报告 / FAI / 材料证书 / NCR）' })
+  @ApiOperation({ summary: '可下载交付文件目录（送货单 / 装箱单 / CoC / 检验 / FAI / 材料证书 / NCR）' })
   @Get(':id/documents')
   async findDocuments(@Param('id') id: string) {
     return this.shipmentService.findDocuments(id);
+  }
+
+  /** 实时生成并下载 PDF，不依赖 MinIO 是否可用 */
+  @ApiOperation({ summary: '下载指定交付 PDF（按 docNo 选择同类型的具体质量记录）' })
+  @Get(':id/documents/:docType/download')
+  async downloadDocument(
+    @Param('id') id: string,
+    @Param('docType') docType: string,
+    @Query('docNo') docNo: string | undefined,
+    @Query('stamp') stamp: string | undefined,
+    @Req() req: any,
+    @Res({ passthrough: true }) res: any,
+  ) {
+    const document = await this.shipmentService.downloadDocument(
+      id,
+      docType.toUpperCase(),
+      docNo,
+      req.user.userId,
+      stamp === 'true' || stamp === '1',
+      req.headers.origin,
+    );
+    res.setHeader('X-Verification-No', document.verificationNo);
+    res.setHeader('X-PDF-SHA256', document.pdfSha256);
+    res.setHeader('X-Verification-Url', encodeURIComponent(document.verifyUrl));
+    const encodedFileName = encodeURIComponent(document.fileName);
+    return new StreamableFile(document.buffer, {
+      type: 'application/pdf',
+      length: document.buffer.length,
+      disposition: `attachment; filename="${document.fileName}"; filename*=UTF-8''${encodedFileName}`,
+    });
   }
 
   @ApiOperation({ summary: '更新发货单（状态推进 / 物流单号 / 备注）' })

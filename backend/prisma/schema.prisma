@@ -1186,6 +1186,18 @@ model Shipment {
   salesOrderId  String
   trackingNo    String?
   logisticsNo   String?
+  /// 承运商 / 运输方式
+  carrier       String?
+  /// 包装件数（箱 / 托）
+  packageCount  Int?
+  /// 净重（kg）
+  netWeight     Decimal?      @db.Decimal(10, 3)
+  /// 毛重（kg）
+  grossWeight   Decimal?      @db.Decimal(10, 3)
+  /// 包装尺寸，如 1200×800×600 mm / 2 箱
+  packageDimensions String?
+  /// 唛头 / 包装标识
+  shippingMarks String?
   remarks       String?
   /// 取值见 src/common/constants/status.constants.ts SHIPMENT_STATUS
   status        String        @default("READY")
@@ -1216,7 +1228,7 @@ model Shipment {
 model ShipmentDocument {
   id         String   @id @default(uuid())
   shipmentId String
-  /// COC / INSPECTION_REPORT / MATERIAL_CERT / FAI_REPORT / NCR / OTHER
+  /// COC / INSPECTION_REPORT / MATERIAL_CERT / FAI_REPORT / NCR / DELIVERY_NOTE / PACKING_LIST / OTHER
   docType    String
   docNo      String
   title      String?
@@ -1244,6 +1256,8 @@ model ShipmentItem {
   productId   String?
   lotNo       String?
   serialNo    String?
+  /// 装箱分配：箱号 / 包装编号
+  packageNo   String?
   quantity    Decimal
   remarks     String?
   createdAt   DateTime @default(now())
@@ -1397,4 +1411,55 @@ model AuditLog {
 model SequenceCounter {
   key   String @id
   value Int    @default(0)
+}
+
+/// 单公司交付文件品牌与印章配置；图片直接存库，避免依赖对象存储。
+model CompanyProfile {
+  id            String   @id @default("default")
+  nameCn        String?
+  nameEn        String?
+  addressCn     String?
+  addressEn     String?
+  phone         String?
+  email         String?
+  website       String?
+  verifyBaseUrl String?
+  logoData      Bytes?
+  logoMimeType  String?
+  stampData     Bytes?
+  stampMimeType String?
+  stampEnabled  Boolean  @default(false)
+  stampLabel    String?
+  updatedBy     String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
+/// 每次实时下载生成的独立 PDF 副本验真记录。
+/// 不建立发货单外键：即使业务单据后续清理，签发与吊销证据仍应保留。
+model DocumentVerification {
+  id             String    @id @default(uuid())
+  verificationNo String    @unique
+  shipmentId     String
+  shipmentNo     String
+  docType        String
+  docNo          String
+  fileName       String
+  pdfSha256      String
+  stampApplied   Boolean   @default(false)
+  status         String    @default("VALID")
+  issuedAt       DateTime  @default(now())
+  issuedBy       String?
+  queryCount     Int       @default(0)
+  lastQueriedAt  DateTime?
+  revokedAt      DateTime?
+  revokedBy      String?
+  revokeReason   String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([shipmentId, docType, docNo])
+  @@index([shipmentNo])
+  @@index([pdfSha256])
+  @@index([status, issuedAt])
 }

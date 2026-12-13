@@ -16,6 +16,8 @@ RUN pnpm prisma:generate && pnpm build
 
 # ---- 运行阶段 ----
 FROM node:20-alpine
+# Noto CJK：交付 PDF 中英文字体，避免依赖 Windows 专有字体。
+RUN apk add --no-cache font-noto-cjk
 RUN npm install -g pnpm@9
 WORKDIR /app
 ENV NODE_ENV=production

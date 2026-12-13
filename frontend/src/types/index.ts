@@ -6,6 +6,9 @@ export interface User {
   phone?: string
   status: string
   createdAt: string
+  /** /auth/verify 返回的主角色显示名与稳定编码 */
+  role?: string
+  roleCode?: string
   roles?: Array<{ role: Role }>
 }
 
@@ -288,6 +291,13 @@ export interface Shipment {
   shippedAt?: string
   signedAt?: string
   logisticsNo?: string
+  trackingNo?: string
+  carrier?: string
+  packageCount?: number | null
+  netWeight?: number | string | null
+  grossWeight?: number | string | null
+  packageDimensions?: string
+  shippingMarks?: string
   remarks?: string
   items?: ShipmentItem[]
   documents?: any[]
@@ -300,6 +310,7 @@ export interface ShipmentItem {
   workOrder?: WorkOrder
   lotNo?: string
   serialNo?: string
+  packageNo?: string
   quantity: number | string
   remarks?: string
   createdAt: string

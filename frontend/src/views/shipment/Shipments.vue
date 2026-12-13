@@ -47,7 +47,7 @@
         <el-table-column label="操作" width="330" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" @click="openItems(row)">批次明细</el-button>
-            <el-button v-if="canShip(row)" link type="warning" @click="openRelease(row)">放行/文件</el-button>
+            <el-button link type="warning" @click="openRelease(row)">文件/放行</el-button>
             <el-button v-if="canShip(row) && row.releaseStatus === 'RELEASED'" link type="success" @click="ship(row)">确认发货</el-button>
             <el-button v-else-if="canShip(row)" link disabled>待放行</el-button>
             <el-button v-if="row.status === 'SHIPPED'" link type="primary" @click="openSign(row)">登记签收</el-button>
@@ -87,7 +87,7 @@
     </el-dialog>
 
     <!-- 发货批次/序列明细 -->
-    <el-drawer v-model="itemsVisible" :title="`发货明细 · ${currentShipment?.shipmentNo || ''}`" size="760px">
+    <el-drawer v-model="itemsVisible" :title="`发货明细 · ${currentShipment?.shipmentNo || ''}`" size="min(760px, 100%)">
       <div v-loading="itemsLoading">
         <el-alert
           type="info"
@@ -108,6 +108,9 @@
           </el-table-column>
           <el-table-column label="序列号" width="140">
             <template #default="{ row }">{{ row.serialNo || '-' }}</template>
+          </el-table-column>
+          <el-table-column label="箱号" width="110">
+            <template #default="{ row }">{{ row.packageNo || '未分配' }}</template>
           </el-table-column>
           <el-table-column label="单件绑定" min-width="150">
             <template #default="{ row }">
@@ -147,7 +150,7 @@
         </el-table>
 
         <el-divider content-position="left">新增明细</el-divider>
-        <el-form v-if="canEditItems" label-width="90px">
+        <el-form v-if="canEditItems" label-width="90px" data-testid="shipment-item-form">
           <el-form-item label="完工工单" required>
             <el-select v-model="itemForm.workOrderId" placeholder="请选择本订单已完工工单" filterable style="width: 100%">
               <el-option
@@ -164,6 +167,9 @@
           <el-form-item label="序列号">
             <el-input v-model="itemForm.serialNo" placeholder="序列化产品请输入已完工 SN，系统自动绑定单件" />
           </el-form-item>
+          <el-form-item label="箱号">
+            <el-input v-model="itemForm.packageNo" placeholder="如 BOX-1 / 箱-01，选填；装箱单按箱号分组" />
+          </el-form-item>
           <el-form-item label="数量" required>
             <el-input-number v-model="itemForm.quantity" :min="1" :precision="0" />
           </el-form-item>
@@ -174,12 +180,17 @@
             <el-button type="primary" :loading="itemSubmitting" @click="submitItem">登记明细</el-button>
           </el-form-item>
         </el-form>
-        <el-alert v-else type="warning" :closable="false" title="已发货或已签收，明细不可修改" />
+        <el-alert
+          v-else
+          type="warning"
+          :closable="false"
+          :title="currentShipment?.releaseStatus === 'RELEASED' ? '产品已放行，发货明细已锁定；如需调整请新建发货单' : '已发货或已签收，明细不可修改'"
+        />
       </div>
     </el-drawer>
 
     <!-- 产品放行与交付文件包 -->
-    <el-drawer v-model="releaseVisible" :title="`产品放行 / 交付文件包 · ${currentShipment?.shipmentNo || ''}`" size="900px">
+    <el-drawer v-model="releaseVisible" :title="`产品放行 / 交付文件包 · ${currentShipment?.shipmentNo || ''}`" size="min(900px, 100%)">
       <div v-loading="releaseLoading">
         <el-alert
           v-if="releaseBlockers.length"
@@ -215,6 +226,52 @@
           <el-descriptions-item label="客户">{{ releaseInfo.customerName || '-' }}</el-descriptions-item>
         </el-descriptions>
 
+        <el-divider content-position="left">包装与运输信息</el-divider>
+        <el-form label-width="105px" class="packaging-form">
+          <el-row :gutter="12">
+            <el-col :span="12">
+              <el-form-item label="承运商">
+                <el-input v-model="packagingForm.carrier" :disabled="packagingLocked" placeholder="如 顺丰航空货运 / 客户自提" />
+              </el-form-item>
+            </el-col>
+            <el-col :span="12">
+              <el-form-item label="物流/运单号">
+                <el-input v-model="packagingForm.logisticsNo" placeholder="放行后仍可回填运单号" />
+              </el-form-item>
+            </el-col>
+            <el-col :span="8">
+              <el-form-item label="包装件数">
+                <el-input-number v-model="packagingForm.packageCount" :min="0" :precision="0" :disabled="packagingLocked" style="width: 100%" />
+              </el-form-item>
+            </el-col>
+            <el-col :span="8">
+              <el-form-item label="净重 kg">
+                <el-input-number v-model="packagingForm.netWeight" :min="0" :precision="3" :disabled="packagingLocked" style="width: 100%" />
+              </el-form-item>
+            </el-col>
+            <el-col :span="8">
+              <el-form-item label="毛重 kg">
+                <el-input-number v-model="packagingForm.grossWeight" :min="0" :precision="3" :disabled="packagingLocked" style="width: 100%" />
+              </el-form-item>
+            </el-col>
+            <el-col :span="12">
+              <el-form-item label="包装尺寸">
+                <el-input v-model="packagingForm.packageDimensions" :disabled="packagingLocked" placeholder="如 600×400×300 mm / 2 箱" />
+              </el-form-item>
+            </el-col>
+            <el-col :span="12">
+              <el-form-item label="唛头">
+                <el-input v-model="packagingForm.shippingMarks" :disabled="packagingLocked" placeholder="客户件号 / PO / 箱号标识" />
+              </el-form-item>
+            </el-col>
+          </el-row>
+          <el-form-item>
+            <el-button :loading="packagingSaving" @click="savePackaging">保存包装与运单信息</el-button>
+            <span class="form-hint">放行前可修改包装；放行后包装锁定，仅可更新物流/运单号。装箱单按箱号分组。</span>
+          </el-form-item>
+          <el-alert v-if="packagingLocked" type="info" :closable="false" title="已放行，包装与承运信息已锁定；物流/运单号仍可更新" />
+        </el-form>
+
         <el-form v-if="releaseInfo.releaseStatus !== 'RELEASED'" label-width="110px" class="release-form">
           <el-form-item label="授权放行代表">
             <el-input v-model="releaseForm.authorizedRep" placeholder="默认当前登录人，可填写客户指定代表" />
@@ -234,7 +291,21 @@
           </el-form-item>
         </el-form>
 
-        <el-divider content-position="left">交付文件包</el-divider>
+        <el-divider content-position="left">交付文件包（点击下载 PDF）</el-divider>
+        <div class="download-options">
+          <el-checkbox v-model="requestStamp">本次下载申请加盖已启用印章</el-checkbox>
+          <span>仅已放行文件生效；每次下载生成独立副本编号和验真二维码。</span>
+        </div>
+        <el-alert v-if="lastVerification" type="success" :closable="false" show-icon class="verification-alert">
+          <template #title>
+            最近下载副本：<code>{{ lastVerification.verificationNo }}</code>
+          </template>
+          <div class="verification-link-row">
+            <span class="verification-url">{{ lastVerification.verifyUrl }}</span>
+            <el-button link type="primary" @click="copyVerificationUrl(lastVerification.verifyUrl)">复制验真链接</el-button>
+            <el-button link type="primary" @click="openVerification(lastVerification.verificationNo)">打开验真页</el-button>
+          </div>
+        </el-alert>
         <el-table :data="releaseDocuments" border size="small">
           <el-table-column label="类型" width="130">
             <template #default="{ row }">{{ docTypeLabel(row.docType) }}</template>
@@ -253,9 +324,51 @@
               </el-tag>
             </template>
           </el-table-column>
+          <el-table-column label="PDF / 吊销" width="130" fixed="right">
+            <template #default="{ row }">
+              <el-button
+                link
+                type="primary"
+                :loading="downloadingKey === documentKey(row)"
+                @click="downloadDocument(row)"
+              >
+                下载
+              </el-button>
+              <el-button v-if="isAdmin" link type="danger" @click="revokeDocumentCopies(row)">吊销全部</el-button>
+            </template>
+          </el-table-column>
           <template #empty>
-            <el-empty description="尚未放行，文件包将在放行后自动生成" :image-size="60" />
+            <el-empty description="暂无可下载文件；送货单和装箱单始终可生成" :image-size="60" />
           </template>
+        </el-table>
+
+        <el-divider content-position="left">PDF 副本签发与吊销记录</el-divider>
+        <el-table :data="verificationRecords" border size="small" max-height="280" v-loading="verificationLoading">
+          <el-table-column prop="verificationNo" label="副本编号" min-width="240" show-overflow-tooltip />
+          <el-table-column label="类型/单号" min-width="180" show-overflow-tooltip>
+            <template #default="{ row }">{{ docTypeLabel(row.docType) }} · {{ row.docNo }}</template>
+          </el-table-column>
+          <el-table-column label="盖章" width="70">
+            <template #default="{ row }">{{ row.stampApplied ? '是' : '否' }}</template>
+          </el-table-column>
+          <el-table-column label="状态" width="90">
+            <template #default="{ row }">
+              <el-tag :type="row.status === 'VALID' ? 'success' : (row.status === 'DRAFT' ? 'warning' : 'danger')" size="small">
+                {{ row.status === 'VALID' ? '有效' : (row.status === 'DRAFT' ? '草稿' : '已吊销') }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="查询" prop="queryCount" width="65" />
+          <el-table-column label="签发时间" width="155">
+            <template #default="{ row }">{{ formatTime(row.issuedAt) }}</template>
+          </el-table-column>
+          <el-table-column label="操作" width="130" fixed="right">
+            <template #default="{ row }">
+              <el-button link type="primary" @click="openVerification(row.verificationNo)">验真</el-button>
+              <el-button v-if="isAdmin && ['VALID', 'DRAFT'].includes(row.status)" link type="danger" @click="revokeOne(row)">吊销</el-button>
+            </template>
+          </el-table-column>
+          <template #empty><el-empty description="尚无下载副本" :image-size="50" /></template>
         </el-table>
 
         <el-divider content-position="left">放行证据明细</el-divider>
@@ -340,9 +453,16 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { salesOrderApi, shipmentApi, productionOrderApi } from '../../api'
+import { salesOrderApi, shipmentApi, productionOrderApi, companyApi } from '../../api'
+import { useUserStore } from '../../stores/user'
 import type { SalesOrder, Shipment, WorkOrder } from '../../types'
+
+const router = useRouter()
+const userStore = useUserStore()
+const isAdmin = computed(() => userStore.userInfo?.roleCode === 'ADMIN'
+  || userStore.userInfo?.roles?.some((ur: any) => ur.role?.code === 'ADMIN'))
 
 const loading = ref(false)
 const creating = ref(false)
@@ -373,6 +493,7 @@ const itemForm = reactive({
   workOrderId: '',
   lotNo: '',
   serialNo: '',
+  packageNo: '',
   quantity: 1,
   remarks: '',
 })
@@ -388,9 +509,27 @@ const releaseNcrs = ref<any[]>([])
 const releaseFais = ref<any[]>([])
 const releaseCerts = ref<any[]>([])
 const releaseForm = reactive({ authorizedRep: '', remarks: '' })
+const packagingSaving = ref(false)
+const packagingForm = reactive({
+  carrier: '',
+  logisticsNo: '',
+  packageCount: 1 as number | null,
+  netWeight: null as number | null,
+  grossWeight: null as number | null,
+  packageDimensions: '',
+  shippingMarks: '',
+})
+const downloadingKey = ref('')
+const requestStamp = ref(false)
+const lastVerification = ref<any>(null)
+const verificationRecords = ref<any[]>([])
+const verificationLoading = ref(false)
+const packagingLocked = computed(() => releaseInfo.value.releaseStatus === 'RELEASED')
 
 const canEditItems = computed(
-  () => !!currentShipment.value && ['READY', 'PREPARING'].includes(currentShipment.value.status),
+  () => !!currentShipment.value
+    && currentShipment.value.releaseStatus !== 'RELEASED'
+    && ['READY', 'PREPARING'].includes(currentShipment.value.status),
 )
 
 const releasedOrders = computed(() =>
@@ -480,9 +619,11 @@ async function submitCreate() {
 const DOC_TYPE_LABELS: Record<string, string> = {
   COC: '产品合格证 CoC',
   INSPECTION_REPORT: '检验报告',
-  MATERIAL_CERT: '材料证书',
   FAI_REPORT: '首件检验 FAI',
+  MATERIAL_CERT: '材料证书',
   NCR: '不合格品处置',
+  DELIVERY_NOTE: '送货单',
+  PACKING_LIST: '装箱单',
   OTHER: '其他文件',
 }
 
@@ -499,11 +640,200 @@ function inspectionResultLabel(value?: string) {
 function applyReleaseCheck(data: any) {
   releaseInfo.value = data?.shipment || {}
   releaseBlockers.value = data?.blockers || []
-  releaseDocuments.value = data?.documents || []
+  releaseDocuments.value = data?.downloadableDocuments || data?.documents || []
   releaseInspections.value = data?.inspections || []
   releaseNcrs.value = data?.ncrs || []
   releaseFais.value = data?.faiReports || []
   releaseCerts.value = data?.materialCertificates || []
+  Object.assign(packagingForm, {
+    carrier: data?.shipment?.carrier || '',
+    logisticsNo: data?.shipment?.logisticsNo || '',
+    packageCount: data?.shipment?.packageCount ?? null,
+    netWeight: data?.shipment?.netWeight != null ? Number(data.shipment.netWeight) : null,
+    grossWeight: data?.shipment?.grossWeight != null ? Number(data.shipment.grossWeight) : null,
+    packageDimensions: data?.shipment?.packageDimensions || '',
+    shippingMarks: data?.shipment?.shippingMarks || '',
+  })
+}
+
+async function savePackaging() {
+  if (!currentShipment.value) return
+  packagingSaving.value = true
+  try {
+    const payload = packagingLocked.value
+      ? { logisticsNo: packagingForm.logisticsNo || null }
+      : {
+          carrier: packagingForm.carrier || null,
+          logisticsNo: packagingForm.logisticsNo || null,
+          packageCount: packagingForm.packageCount,
+          netWeight: packagingForm.netWeight,
+          grossWeight: packagingForm.grossWeight,
+          packageDimensions: packagingForm.packageDimensions || null,
+          shippingMarks: packagingForm.shippingMarks || null,
+        }
+    await shipmentApi.update(currentShipment.value.id, payload)
+    ElMessage.success('包装与运输信息已保存')
+    await loadRelease(currentShipment.value.id)
+    await fetchData()
+  } catch (error: any) {
+    ElMessage.error(error.response?.data?.message || '包装信息保存失败')
+  } finally {
+    packagingSaving.value = false
+  }
+}
+
+function documentKey(row: any) {
+  return `${row.docType}:${row.docNo || ''}`
+}
+
+function parseFileName(disposition?: string, fallback = 'shipment-document.pdf') {
+  if (!disposition) return fallback
+  const encoded = disposition.match(/filename\*=UTF-8''([^;]+)/i)?.[1]
+  if (encoded) {
+    try {
+      return decodeURIComponent(encoded)
+    } catch {
+      // 使用普通 filename 回退
+    }
+  }
+  return disposition.match(/filename="?([^";]+)"?/i)?.[1] || fallback
+}
+
+async function blobErrorMessage(error: any) {
+  const data = error.response?.data
+  if (data instanceof Blob) {
+    try {
+      const parsed = JSON.parse(await data.text())
+      const message = parsed?.message
+      return Array.isArray(message) ? message.join('；') : message
+    } catch {
+      return undefined
+    }
+  }
+  return data?.message
+}
+
+async function downloadDocument(row: any) {
+  if (!currentShipment.value) return
+  const key = documentKey(row)
+  downloadingKey.value = key
+  try {
+    const response = await shipmentApi.downloadDocument(
+      currentShipment.value.id,
+      row.docType,
+      row.docNo,
+      requestStamp.value,
+    )
+    const contentType = String(response.headers['content-type'] || '')
+    if (!contentType.includes('application/pdf')) {
+      throw new Error('下载响应不是 PDF 文件')
+    }
+    const blob = new Blob([response.data], { type: 'application/pdf' })
+    if (blob.size < 1000) throw new Error('PDF 文件内容异常，请稍后重试')
+    const fileName = parseFileName(
+      response.headers['content-disposition'],
+      `${currentShipment.value.shipmentNo}_${row.docType}.pdf`,
+    )
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = fileName
+    link.style.display = 'none'
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    const verificationNo = response.headers['x-verification-no']
+    const encodedUrl = response.headers['x-verification-url']
+    if (verificationNo) {
+      lastVerification.value = {
+        verificationNo,
+        verifyUrl: encodedUrl ? decodeURIComponent(encodedUrl) : `${window.location.origin}/verify/${verificationNo}`,
+        pdfSha256: response.headers['x-pdf-sha256'],
+      }
+      await loadVerifications(currentShipment.value.id)
+    }
+    ElMessage.success(`PDF 已生成：${fileName}`)
+  } catch (error: any) {
+    const message = (await blobErrorMessage(error)) || error.message || 'PDF 下载失败'
+    ElMessage.error(message)
+  } finally {
+    downloadingKey.value = ''
+  }
+}
+
+async function loadVerifications(shipmentId: string) {
+  verificationLoading.value = true
+  try {
+    const response = await companyApi.listVerifications(shipmentId)
+    verificationRecords.value = response.data || []
+  } catch {
+    verificationRecords.value = []
+  } finally {
+    verificationLoading.value = false
+  }
+}
+
+async function copyVerificationUrl(url: string) {
+  try {
+    await navigator.clipboard.writeText(url)
+    ElMessage.success('验真链接已复制')
+  } catch {
+    ElMessage.warning('浏览器未允许复制，请手动选择链接复制')
+  }
+}
+
+function openVerification(verificationNo: string) {
+  router.push(`/verify/${encodeURIComponent(verificationNo)}`)
+}
+
+async function promptRevokeReason(title: string) {
+  try {
+    const result = await ElMessageBox.prompt('请输入吊销原因（2–300 个字符）。吊销后公开验真将显示“已吊销”。', title, {
+      inputType: 'textarea',
+      inputPlaceholder: '例如：文件作废 / 内容更正后重新签发',
+      inputValidator: (value: string) => {
+        const length = String(value || '').trim().length
+        return length >= 2 && length <= 300 ? true : '原因须为 2–300 个字符'
+      },
+      confirmButtonText: '确认吊销',
+      cancelButtonText: '取消',
+      type: 'warning',
+    })
+    return String(result.value || '').trim()
+  } catch {
+    return null
+  }
+}
+
+async function revokeOne(row: any) {
+  const reason = await promptRevokeReason(`吊销副本 ${row.verificationNo}`)
+  if (!reason || !currentShipment.value) return
+  try {
+    await companyApi.revokeOne(row.verificationNo, reason)
+    ElMessage.success('副本已吊销')
+    await loadVerifications(currentShipment.value.id)
+  } catch (error: any) {
+    ElMessage.error(error.response?.data?.message || '吊销失败')
+  }
+}
+
+async function revokeDocumentCopies(row: any) {
+  if (!currentShipment.value) return
+  const reason = await promptRevokeReason(`吊销 ${row.docNo} 的全部有效副本`)
+  if (!reason) return
+  try {
+    const response = await companyApi.revokeDocument({
+      shipmentId: currentShipment.value.id,
+      docType: row.docType,
+      docNo: row.docNo,
+      reason,
+    })
+    ElMessage.success(response.data.revokedCount ? `已吊销 ${response.data.revokedCount} 个副本` : '没有需要吊销的有效副本')
+    await loadVerifications(currentShipment.value.id)
+  } catch (error: any) {
+    ElMessage.error(error.response?.data?.message || '批量吊销失败')
+  }
 }
 
 async function loadRelease(id: string) {
@@ -527,10 +857,13 @@ async function openRelease(shipment: Shipment) {
   releaseNcrs.value = []
   releaseFais.value = []
   releaseCerts.value = []
+  verificationRecords.value = []
+  lastVerification.value = null
+  requestStamp.value = false
   releaseForm.authorizedRep = shipment.authorizedRep || ''
   releaseForm.remarks = ''
   releaseVisible.value = true
-  await loadRelease(shipment.id)
+  await Promise.all([loadRelease(shipment.id), loadVerifications(shipment.id)])
 }
 
 async function submitRelease() {
@@ -613,6 +946,7 @@ function resetItemForm() {
   itemForm.workOrderId = ''
   itemForm.lotNo = ''
   itemForm.serialNo = ''
+  itemForm.packageNo = ''
   itemForm.quantity = 1
   itemForm.remarks = ''
 }
@@ -666,6 +1000,7 @@ async function submitItem() {
       workOrderId: itemForm.workOrderId,
       lotNo: itemForm.lotNo.trim() || undefined,
       serialNo: itemForm.serialNo.trim() || undefined,
+      packageNo: itemForm.packageNo.trim() || undefined,
       quantity: itemForm.quantity,
       remarks: itemForm.remarks || undefined,
     })
@@ -789,6 +1124,20 @@ onMounted(() => {
 .release-form {
   margin-bottom: 4px;
 }
+
+.download-options {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin: 0 0 12px;
+  color: #64748b;
+  font-size: 12px;
+}
+.verification-alert { margin-bottom: 12px; }
+.verification-alert code { color: #17365d; word-break: break-all; }
+.verification-link-row { display: flex; align-items: center; gap: 8px; margin-top: 5px; flex-wrap: wrap; }
+.verification-url { color: #475569; font-size: 12px; word-break: break-all; }
 
 .package-section {
   margin-bottom: 14px;

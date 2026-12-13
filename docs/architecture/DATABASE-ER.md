@@ -1,6 +1,7 @@
 # 数据库 ER 总图
 
 > 共 **67** 个模型 · 主键 UUID v4 · 级联删除：`UserRole` / `RolePermission` 为 Cascade
+> `CompanyProfile` 使用固定主键 `default`；`DocumentVerification` 不建立发货单外键，以便业务单据清理后仍保留验真审计。
 
 ---
 

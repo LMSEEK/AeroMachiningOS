@@ -6,7 +6,7 @@
 [![NestJS](https://img.shields.io/badge/NestJS-10-E0234E.svg)](https://nestjs.com/)
 [![Vue](https://img.shields.io/badge/Vue-3.4-42b883.svg)](https://vuejs.org/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-336791.svg)](https://www.postgresql.org/)
-[![Coverage](https://img.shields.io/badge/coverage-82%25-8cc.svg)](https://github.com/LMSEEK/AeroMachiningOS)
+[![Coverage](https://img.shields.io/badge/statements-89.87%25_-branches-82.23%25-8cc.svg)](https://github.com/LMSEEK/AeroMachiningOS)
 [![Docker](https://img.shields.io/badge/docker-compose-yes-2496ED.svg)](https://www.docker.com/)
 
 **End-to-end ERP / MES / QMS for aerospace precision machining companies**, covering the full business cycle from inquiry → quote → order → production → inspection → delivery, plus supplier quality (SCAR / NADCAP), gauge calibration, and statistical process control (SPC).
@@ -27,7 +27,7 @@
 | **Gauges** | Master list; calibration-cycle reminders; calibration records; scrap flow; overdue stats | ✅ |
 | **Inventory** | Multi-lot / serial numbers; DFARS / suspicious-part flags; transactions; safety stock; basic MRP | ✅ |
 | **Compliance** | Full audit trail; electronic signature (Signature / Witness); JWT + RBAC; data-retention policies | ✅ |
-| **Deliverables** | 5 auto-generated PDFs (CoC / FAI / Delivery Note / Packing List / Inspection Report) | ✅ |
+| **Deliverables** | 7 aerospace bilingual PDFs: CoC, Inspection Report, FAI, Material Certificate, NCR, Delivery Note, Packing List; configurable company branding/LOGO, copy QR codes with SHA-256 verification, revocation, and controlled stamping; authorized on-demand downloads work without MinIO | ✅ |
 | **API Docs** | Swagger / OpenAPI at `/api/docs` | ✅ |
 | **Email Alerting** | SCAR overdue / gauge calibration due / material expiry, scheduled scan + mail | ⬜ Deferred |
 | **FAIR / NADCAP / ECN / MRP-CRP** | Data models reserved | ⬜ Planned |
@@ -40,14 +40,14 @@
 graph LR
     subgraph Frontend
         A1[MainLayout + Router]
-        A2[29 business views]
+        A2[31 business views]
         A3[Pinia store]
     end
     subgraph Backend
         B1[Auth · JWT · RBAC · rate limit]
-        B2[32 REST Controllers]
+        B2[34 REST Controllers]
         B3[Common audit · signature · numbering · gate]
-        B4[Prisma ORM · 65 Models]
+        B4[Prisma ORM · 67 Models]
     end
     subgraph Data
         C[(PostgreSQL aeromachining DB)]
@@ -100,10 +100,11 @@ AeroMachiningOS/
 │   │   ├── quality/          # IQC · Inspection · SPC · CoC · FAI
 │   │   ├── gauges/           # Gauge calibration
 │   │   ├── engineering/ · finance/ · storage/ · traceability/
+│   │   ├── company/          # Company profile · public verification · revocation
 │   │   ├── prisma/           # Prisma module
 │   │   └── main.ts · app.module.ts
 │   ├── prisma/
-│   │   ├── schema.prisma     # 65 models
+│   │   ├── schema.prisma     # 67 models
 │   │   ├── migrations/       # Postgres migrations
 │   │   ├── legacy-sqlite-migrations/   # Historical SQLite migrations (deprecated)
 │   │   └── seed.ts           # Admin seed + demo business data
@@ -114,7 +115,7 @@ AeroMachiningOS/
 │       └── AeroMachiningOS-API-Test.postman_collection.json
 ├── frontend/                   # Vue 3 SPA (port 5173 dev / 80 prod)
 │   └── src/
-│       ├── views/            # 29 business views
+│       ├── views/            # 31 business views
 │       ├── router/ · stores/ · api/ · layouts/
 │       └── types/
 ├── docker-compose.yml          # Production orchestration
@@ -216,6 +217,31 @@ npm run db:restore backups/postgres-xxx.json --yes   # without --yes prints plan
 ```
 
 ⚠️ **Project rule: always back up before any database change; verify per-table row counts after restore**. See [`docs/deployment/BACKUP-RESTORE.md`](./docs/deployment/BACKUP-RESTORE.md).
+
+---
+
+## 🏢 Company Branding, PDF Verification & Controlled Stamping
+
+### Company profile
+
+An administrator can open **System → Company Profile & Stamp** to maintain bilingual company names/addresses, phone, email, website, LOGO, and stamp image. The system never invents these values; missing fields remain neutral placeholders on the PDF. LOGO/stamp uploads must be genuine PNG/JPEG files up to 2 MB and are stored as database binary data, without MinIO. Regular signed-in users can read the text profile and the backend can use images internally during PDF generation, but cannot retrieve LOGO/stamp data URLs through the profile API.
+
+In production, set **Verification page base URL** to a public HTTPS URL such as `https://your-domain.com/verify`; a site root or full copy URL is also accepted. When the company URL is blank, the backend uses `FRONTEND_BASE_URL`; if neither is configured, issuance fails with a configuration error instead of trusting an arbitrary request origin. Only non-production environments may derive the URL from the request `Origin`, with `http://localhost:5173` as the final development fallback; that fallback must not be used for real deliveries.
+
+### Copy verification and revocation
+
+- Every authorized download of the seven delivery document types creates an independent `DV-YYYYMMDD-random` copy number, QR code, and SHA-256 issuance record. Repeated downloads of the same business file are separate copies. Delivery notes and packing lists downloaded before release are marked `DRAFT` and only support draft-integrity checks, not proof of formal release; released documents have `VALID` status.
+- Recipients can open `https://<frontend-host>/verify/<copy-number>` without signing in to check issuance/revocation status and upload the **original electronic PDF** for hash comparison. Public responses exclude customer, product, quantity, price, internal issuer, and stored hash values.
+- In the shipment **Documents/Release** drawer, administrators can inspect copies, revoke one copy, or revoke all non-revoked copies (including drafts) matching shipment + document type + business document number. A 2–300 character reason and an audit record are required; repeated revocation is idempotent and does not add another status-change audit entry.
+- Download responses expose `X-Verification-No`, `X-PDF-SHA256`, and `X-Verification-Url`. If the verification record cannot be persisted, the PDF download fails rather than returning an unverifiable document.
+
+### Stamp conditions and limitations
+
+A stamp is drawn once in the template's fixed signature area only when **an image exists + the master switch is on + this download explicitly requests `stamp=true` + the shipment is RELEASED**. Drafts are never stamped. There is no smart stamp positioning and no verification of stamp ownership, authorization, or authenticity.
+
+> ⚠️ QR codes, copy numbers, and SHA-256 help verify system issuance, detect changes to the electronic PDF after issuance, and track revocation. They **cannot identify or prevent exact color photocopies, photographs, scanning, or copying, and are not a CA digital signature or trusted timestamp**. Important paper documents still require authorized signatures, physical stamps, cross-page seals, controlled printing, and delivery records.
+
+API summary: `GET/PATCH /company/profile`, `GET /company/verifications/shipment/:shipmentId`, `POST /company/verifications/:verificationNo/revoke`, `POST /company/verifications/revoke-document`, `GET /public/verify/:verificationNo`, and `POST /public/verify/:verificationNo/pdf`.
 
 ---
 
