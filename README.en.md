@@ -11,7 +11,7 @@
 
 **End-to-end ERP / MES / QMS for aerospace precision machining companies**, covering the full business cycle from inquiry → quote → order → production → inspection → delivery, plus supplier quality (SCAR / NADCAP), gauge calibration, and statistical process control (SPC).
 
-> v1.0.0 is production-ready · v1.1.0 is in progress (Swagger, SPC, Postgres migration, MinIO delivery docs all completed)
+> v1.1.0 released · v1.2.0 candidate pending acceptance (seven delivery document types / company profile / public verification / controlled stamps)
 
 ---
 
@@ -126,7 +126,7 @@ AeroMachiningOS/
 │   ├── architecture/          # System / Module map / ER
 │   ├── deployment/            # Docker / Backup-restore / Production checklist
 │   ├── opens/                 # ROADMAP · KNOWN-ISSUES · TECH-DEBT
-│   ├── versions/              # v1.0.0 / v1.1.0 release notes
+│   ├── versions/              # v1.0.0 / v1.1.0 / v1.2.0 release notes
 │   └── CHANGELOG.md
 └── .github/workflows/          # CI · Docs Gate
 ```
@@ -268,8 +268,9 @@ API summary: `GET/PATCH /company/profile`, `GET /company/verifications/shipment/
 | Version | Theme | Status | Release Notes |
 |---------|-------|:------:|---------------|
 | v1.0.0 | Core business loop · production ready | ✅ | [v1.0.0/README.md](./docs/versions/v1.0.0/README.md) |
-| v1.1.0 | Swagger · SPC · Postgres migration · MinIO delivery docs | 🔧 ~95% | [v1.1.0/README.md](./docs/versions/v1.1.0/README.md) |
-| v1.2.0 | NADCAP · ECN · FAIR Form 1/2/3 · MRP-CRP | ⬜ Planned | — |
+| v1.1.0 | Swagger · SPC · Postgres migration · MinIO delivery docs | ✅ Released | [v1.1.0/README.md](./docs/versions/v1.1.0/README.md) |
+| v1.2.0 | Seven delivery document types · packaging · company profile · public verification · controlled stamps | 🟡 Candidate | [v1.2.0/README.md](./docs/versions/v1.2.0/README.md) |
+| v1.3.0 | AS9102 FAIR PDF · serial-unit timeline · ECN impact analysis · MRP/CRP | ⬜ Planned | — |
 | v2.0 | Multi-tenant SaaS · PWA · BI · compliance extensions | ⬜ Long-term | — |
 
 See [`docs/opens/ROADMAP.md`](./docs/opens/ROADMAP.md) for details.

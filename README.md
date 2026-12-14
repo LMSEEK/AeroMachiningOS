@@ -11,7 +11,7 @@
 
 **面向航空精密机械加工企业的全流程 ERP / MES / QMS 一体化系统**，覆盖从询价、报价、订单、生产、检验、交付到供应商质量（SCAR、NADCAP）、量具校准、SPC 过程能力的完整业务闭环。
 
-> v1.0.0 已生产就绪 · v1.1.0 开发中（Swagger / SPC / Postgres / MinIO 随货文档均已完成）
+> v1.1.0 已发布 · v1.2.0 候选待验收（七类交付 PDF / 公司资料 / 公开验真 / 受控盖章）
 
 ---
 
@@ -126,7 +126,7 @@ AeroMachiningOS/
 │   ├── architecture/          # 架构、模块、ER 图
 │   ├── deployment/            # Docker / 备份恢复 / 生产检查清单
 │   ├── opens/                 # ROADMAP · KNOWN-ISSUES · TECH-DEBT
-│   ├── versions/              # v1.0.0 / v1.1.0 版本文档
+│   ├── versions/              # v1.0.0 / v1.1.0 / v1.2.0 版本文档
 │   └── CHANGELOG.md
 └── .github/workflows/          # CI · Docs Gate
 ```
@@ -269,8 +269,9 @@ npm run db:restore backups/postgres-xxx.json --yes   # 无 --yes 只打印计划
 | 版本 | 主题 | 状态 | 版本说明 |
 |------|------|:----:|---------|
 | v1.0.0 | 核心业务闭环 · 生产就绪 | ✅ | [v1.0.0/README.md](./docs/versions/v1.0.0/README.md) |
-| v1.1.0 | Swagger · SPC · Postgres 切换 · MinIO 随货 | 🔧 95% | [v1.1.0/README.md](./docs/versions/v1.1.0/README.md) |
-| v1.2.0 | NADCAP · ECN · FAIR Form 1/2/3 · MRP-CRP | ⬜ 规划中 | — |
+| v1.1.0 | Swagger · SPC · Postgres 切换 · MinIO 随货 | ✅ 已发布 | [v1.1.0/README.md](./docs/versions/v1.1.0/README.md) |
+| v1.2.0 | 七类交付 PDF · 包装运输 · 公司资料 · 公开验真 · 受控盖章 | 🟡 候选待验收 | [v1.2.0/README.md](./docs/versions/v1.2.0/README.md) |
+| v1.3.0 | AS9102 FAIR PDF · 序列号时间轴 · ECN 影响分析 · MRP/CRP | ⬜ 规划中 | — |
 | v2.0 | 多租户 SaaS · PWA · BI · 合规扩展 | ⬜ 远期 | — |
 
 详见 [`docs/opens/ROADMAP.md`](./docs/opens/ROADMAP.md)。

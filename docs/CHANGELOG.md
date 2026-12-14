@@ -5,11 +5,46 @@
 
 ---
 
-## Unreleased（→ v1.1.0）
+## Unreleased / v1.2.0 — 候选待验收（未发布）
 
-> 下一个版本：v1.1.0 — 2026-12-31，详见 [versions/v1.1.0/README.md](versions/v1.1.0/README.md)
+> 基线：`v1.1.0`（`1d38de3`）；当前候选：`4c79c05`
+>
+> 完整改动清单、验收步骤与发布门禁：[versions/v1.2.0/README.md](versions/v1.2.0/README.md)
 
-### ✅ 已提交（2026-12-12）
+### 已纳入候选提交（2026-12-13 / 14）
+
+- feat: 发货交付文件包升级为 **7 类航空双语 A4 PDF** — CoC / 检验报告 / FAI 汇总 / 材料证书 / 已关闭 NCR / 送货单 / 装箱单；新增包装件数、净/毛重、尺寸、唛头、承运商及明细箱号，支持按箱分组、跨页表头和页码。— `901972d`
+- feat: 新增 `GET /shipment/:id/documents/:docType/download` 鉴权下载接口，按真实质量记录与 `docNo` 选择文件；未放行 CoC、未批准 FAI、未关闭 NCR 及非本发货单记录均被拦截。PDF 实时生成，MinIO 仅作可选归档。— `901972d`
+- feat: 发货页支持包装运输信息维护、箱号登记、放行后包装锁定、运单号回填及交付目录逐类下载；修复跨域下载文件名响应头未暴露的问题。— `901972d`
+- db: `Shipment` / `ShipmentItem` / `ShipmentDocument` 新增包装与文件存储字段，对应 3 个增量迁移；仅新增可空字段，不清理既有业务数据。— `901972d`
+- fix: 修复 PDFKit 页脚额外空白页、长文本溢出及多列签署栏错位；补充七类模板、权限门禁、包装校验和下载审计测试。— `901972d`
+- fix: 发货更新改为服务端显式字段白名单，阻止通过额外 `releaseStatus` / `cocNo` / `releasedBy` 字段绕过放行签名、质量门禁和盖章前提；未放行送货单 / 装箱单仅生成 `DRAFT` 副本。— `901972d`
+- fix: Dashboard 补齐测试 mock 与图标桩；统计、生产、质量、活动和工单分布改为独立容错，单个接口失败不再清空整页数据。— `901972d`
+- refactor: 登录、刷新令牌和登出接口增加 DTO 校验，继续忽略额外字段；移除 Swagger 中的示例密码。— `901972d`
+- deps: 移除未使用的 `bcrypt` / `@types/bcrypt`，继续统一使用 `bcryptjs`，既有密码哈希无需迁移；新增 `qrcode` 及类型包。— `901972d`
+- feat: 管理员可维护公司中英文名称、地址、电话、邮箱、网站与 LOGO；未配置时使用中性预留位，不虚构企业资料。— `901972d`
+- feat: 每次鉴权下载生成独立副本编号、二维码与 SHA-256 签发记录；公开页 `/verify/:verificationNo?` 支持免登录查询及上传 PDF 比对完整性，管理员可吊销单个副本或按业务文件批量吊销。— `901972d`
+- feat: 新增受控印章；仅“已上传章样 + 总开关开启 + 本次明确请求 + 文件已放行”时绘制。公司图片存入数据库，不依赖 MinIO；二维码 / 哈希不能识别或阻止原样复印、拍照和扫描复制。— `901972d`
+- db: 新增 `CompanyProfile` / `DocumentVerification` 两表及迁移。此前已完成全量备份和 65 表行数核对；v1.2.0 发布前仍须在目标环境重新备份、迁移并逐表核对。— `901972d`
+- docs: 中英文 README 补充公司资料、公开验真、吊销、受控盖章及防伪边界；交付物由旧“5 种 PDF”更正为实际七类。— `901972d`
+- chore: 新增 team-board / shared-change / conflict-report 三个 GitHub Issue 模板，支持 DEV / PM 并行协作、共享文件预通知和冲突报告。— `4c79c05`
+
+### 发布前待完成
+
+- 固定候选 commit，完成后端全量测试、覆盖率、前端测试和生产构建，并记录实际结果。
+- 在目标数据库完成备份、4 个迁移、逐表行数核对和健康检查；禁止用 reset 清库验证。
+- 浏览器验收七类 PDF、包装锁定、公司资料、受控盖章、公开验真、副本吊销、Dashboard 容错及核心业务回归。
+- 验证 HTTPS / Nginx 下 PDF 上传下载、中文字体、新增环境变量、Docker 构建、备份恢复与回滚方案。
+- 明确“按业务文件吊销仅作用于已签发副本，不阻止后续重新下载并签发新副本”的产品语义及发布说明。
+- PM 组 `pm-foundation` 分支已有库存盘点事务回滚测试（`fd11e82`）和本地环境文件忽略规则（`560e798`），尚未合入 `master`，不计入当前候选；如合入，必须重新核对范围并补充测试与验收项。
+
+---
+
+## v1.1.0 — 2026-12-12
+
+> Git tag：`v1.1.0`（`1d38de3`）；发布说明：[versions/v1.1.0/README.md](versions/v1.1.0/README.md)
+
+### 已交付内容（原 Unreleased 记录）
 
 - 📝 docs: 建立版本化文档体系（21 份新文档 + 9 份归档 + PR 模板）— commit `fb2d72b`
 - ✨ feat: 启用 Swagger / OpenAPI 端点 `/api/docs`（关闭 ISS-004）— commit `454806e`
@@ -25,22 +60,6 @@
 - ✨ feat: **MinIO 文件随货** — ShipmentDocument 加 storageKey/fileName 字段，releaseShipment 为 **全部 5 种文档类型**（COC / INSPECTION_REPORT / FAI_REPORT / MATERIAL_CERT / NCR）动态生成 **PDFKit A4 PDF** 并上传 MinIO（folder=shipments/，MinIO 未配置时优雅跳过不阻断放行）
 - 📦 deps: 新增 pdfkit + @types/pdfkit（纯 Node.js，无 Chromium 依赖）
 
-### 🟡 待提交
-
-- ✨ feat: 发货交付文件包升级为 **7 类航空双语 A4 PDF** — CoC / 检验报告 / FAI（AS9102 风格汇总）/ 材料证书 / 已关闭 NCR / 送货单 / 装箱单；新增包装件数、净/毛重、尺寸、唛头、承运商及明细箱号，支持按箱分组、跨页表头和页码。
-- ✨ feat: 新增 `GET /shipment/:id/documents/:docType/download` 鉴权下载接口，按真实质量记录与 `docNo` 选择文件；未放行 CoC、未批准 FAI、未关闭 NCR 及非本发货单记录均被拦截。PDF 实时生成，MinIO 仅作可选归档，未启动对象存储不影响下载。
-- 🎨 feat: 发货页支持包装运输信息维护、箱号登记、放行后包装锁定及运单号回填、交付目录逐类下载；修复跨域下载文件名响应头未暴露的问题。
-- 🗄️ db: `Shipment` / `ShipmentItem` / `ShipmentDocument` 新增包装与文件存储字段；迁移前完成全量 JSON 备份，迁移后逐表核对行数，未清空业务数据。
-- 🐛 fix: 修复 PDFKit 页脚写入触发额外空白页、长文本溢出及多列签署栏错位；补充七类模板、权限门禁、包装校验和下载审计测试。
-- 🛡️ fix: 发货更新改为服务端显式字段白名单，阻止通过额外 `releaseStatus` / `cocNo` / `releasedBy` 字段绕过放行签名、质量门禁和盖章前提；草稿下载副本以 `DRAFT` 状态展示，不再误称正式有效放行文件。
-- 🐛 fix: Dashboard 测试补齐 `workOrderBreakdown` mock 与图标桩；统计、生产、质量、活动和工单分布改为独立容错，单个接口失败不再导致整页数据停止赋值。
-- 📦 deps: 移除未使用的 `bcrypt` 与 `@types/bcrypt`，密码哈希及电子签名统一使用实际已在用的 `bcryptjs`，无需迁移既有密码哈希。
-- 🛡️ refactor: 登录、刷新令牌和登出接口增加 DTO 类型、非空及长度校验，继续忽略额外字段；认证模块作为全项目请求校验分批迁移的首个试点，并移除 Swagger 中的示例密码。
-- ✨ feat: 交付 PDF 支持管理员配置本公司中英文名称、中英文地址、电话、邮箱、网站与 LOGO；未配置时仅显示中性预留位，不写入虚构公司资料。
-- 🛡️ feat: 每次鉴权下载生成高熵独立副本编号、二维码与 SHA-256 签发记录；公开页 `/verify/:verificationNo?` 支持免登录查询、上传 PDF 比对完整性，管理员可单副本或按业务文件批量吊销并追溯原因。
-- ✍️ feat: 新增受控印章配置；仅“已上传章样 + 总开关开启 + 本次明确请求 + 文件已放行”时在模板签署区绘制一次。公司图片存入数据库，不依赖 MinIO；同时明确二维码/哈希不能识别或阻止原样复印、拍照和扫描复制。
-- 🗄️ db: 新增 `CompanyProfile` / `DocumentVerification` 两表；迁移前完成全量备份，既有 65 表行数核对无未解释差异。
-- 📝 docs: 中英文 README 补充公司资料、公开验真、吊销、受控盖章及防伪边界说明；交付物由旧的“5 种 PDF”更正为实际七类。
 - ~~ISS-006: MaterialLot.dfarsApplicable / suspicious 前端界面~~ ✅ 已关闭
 - ~~ISS-007: Shipment CoC 自动生成逻辑~~ ✅ 已关闭（审查发现早已实现）
 - ~~Swagger DTO 装饰器继续补全（剩余 20+ Controller）~~ ✅ 32 Controller / 288 路由全覆盖

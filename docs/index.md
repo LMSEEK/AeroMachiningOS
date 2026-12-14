@@ -16,6 +16,8 @@
 | [`versions/v1.0.0/API.md`](./versions/v1.0.0/API.md) | v1.0.0 RESTful API 端点清单 |
 | [`versions/v1.0.0/PRISMA-SCHEMA.md`](./versions/v1.0.0/PRISMA-SCHEMA.md) | v1.0.0 Prisma 67 模型分组清单 |
 | [`versions/v1.0.0/DEPLOYMENT.md`](./versions/v1.0.0/DEPLOYMENT.md) | v1.0.0 生产部署步骤 |
+| [`versions/v1.1.0/README.md`](./versions/v1.1.0/README.md) | v1.1.0 已发布说明（Swagger / SPC / PostgreSQL / MinIO） |
+| [`versions/v1.2.0/README.md`](./versions/v1.2.0/README.md) | v1.2.0 候选改动清单、验收步骤与发布门禁 |
 
 ### 🏗️ 架构 [`architecture/`](./architecture/)
 
