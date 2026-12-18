@@ -189,7 +189,7 @@ export class FaiService {
     if (productId) where.productId = productId;
     if (workOrderId) where.workOrderId = workOrderId;
 
-    return this.prisma.faiReport.findMany({
+    const reports = await this.prisma.faiReport.findMany({
       where,
       include: {
         product: true,
@@ -199,6 +199,24 @@ export class FaiService {
       },
       orderBy: { createdAt: 'desc' },
     });
+
+    // preparedById / approvedById 为普通字段（无 Prisma 关系），批量补充姓名
+    const userIds = Array.from(
+      new Set(reports.flatMap((item) => [item.preparedById, item.approvedById]).filter((id): id is string => !!id)),
+    );
+    if (userIds.length === 0) {
+      return reports.map((item) => ({ ...item, preparedByName: null, approvedByName: null }));
+    }
+    const users = await this.prisma.user.findMany({
+      where: { id: { in: userIds } },
+      select: { id: true, displayName: true },
+    });
+    const userNameMap = new Map(users.map((user) => [user.id, user.displayName]));
+    return reports.map((item) => ({
+      ...item,
+      preparedByName: (item.preparedById && userNameMap.get(item.preparedById)) || null,
+      approvedByName: (item.approvedById && userNameMap.get(item.approvedById)) || null,
+    }));
   }
 
   async findOne(id: string) {
@@ -217,7 +235,15 @@ export class FaiService {
     if (!report) {
       throw new NotFoundException('FAI 报告不存在');
     }
-    return report;
+
+    // preparedById 为普通 String 字段（schema 无 @relation），需手动补充姓名
+    const preparedBy = report.preparedById
+      ? await this.prisma.user.findUnique({
+          where: { id: report.preparedById },
+          select: { displayName: true },
+        })
+      : null;
+    return Object.assign(report, { preparedByName: preparedBy?.displayName || null });
   }
 
   /** 查询某产品版本是否已具备批准的 FAI，供发货门禁与前端提示 */
