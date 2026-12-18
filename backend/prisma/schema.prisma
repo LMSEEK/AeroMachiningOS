@@ -902,16 +902,20 @@ model FaiCharacteristic {
 
 /// AS9102 Form 2：材料/特殊过程/装配过程符合性
 model FaiProcess {
-  id            String   @id @default(uuid())
-  faiReportId   String
-  processType   String   @default("SPECIAL_PROCESS")
-  name          String
-  specification String?
-  supplierName  String?
-  certificateNo String?
-  result        String   @default("PENDING")
-  remarks       String?
-  createdAt     DateTime @default(now())
+  id                  String   @id @default(uuid())
+  faiReportId         String
+  processType         String   @default("SPECIAL_PROCESS")
+  name                String
+  specification       String?
+  supplierName        String?
+  certificateNo       String?
+  /// AS9102 Form 2 Field 11: Functional Test Procedure Number (功能试验程序号)
+  functionalTestProc  String?
+  /// AS9102 Form 2 Field 12: Acceptance Report Number (验收报告号)
+  acceptanceReport    String?
+  result              String   @default("PENDING")
+  remarks             String?
+  createdAt           DateTime @default(now())
 
   faiReport     FaiReport @relation(fields: [faiReportId], references: [id])
 

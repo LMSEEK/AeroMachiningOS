@@ -5,17 +5,19 @@ import { QualityController } from './quality.controller';
 import { QualityService } from './quality.service';
 import { FaiController } from './fai.controller';
 import { FaiService } from './fai.service';
+import { FaiPdfService } from './fai-pdf.service';
 import { IqcController } from './iqc.controller';
 import { IqcService } from './iqc.service';
 import { CocController } from './coc.controller';
 import { CocService } from './coc.service';
 import { SpcController } from './spc.controller';
 import { SpcService } from './spc.service';
+import { CompanyModule } from '../company/company.module';
 
 @Module({
-  imports: [PrismaModule, CommonModule],
+  imports: [PrismaModule, CommonModule, CompanyModule],
   controllers: [QualityController, FaiController, IqcController, CocController, SpcController],
-  providers: [QualityService, FaiService, IqcService, CocService, SpcService],
+  providers: [QualityService, FaiService, FaiPdfService, IqcService, CocService, SpcService],
   exports: [IqcService, CocService],
 })
 export class QualityModule {}

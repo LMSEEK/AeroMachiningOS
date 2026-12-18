@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import {
@@ -9,13 +9,17 @@ import {
   UpdateFaiCharacteristicDto,
   FaiProcessDto,
 } from './fai.service';
+import { FaiPdfService } from './fai-pdf.service';
 
 @ApiTags('质量-首件检验 FAI')
 @ApiBearerAuth('Authorization')
 @Controller('quality/fai')
 @UseGuards(JwtAuthGuard)
 export class FaiController {
-  constructor(private readonly faiService: FaiService) {}
+  constructor(
+    private readonly faiService: FaiService,
+    private readonly faiPdfService: FaiPdfService,
+  ) {}
 
   @ApiOperation({ summary: 'FAI 记录列表' })
   @Get()
@@ -126,5 +130,14 @@ export class FaiController {
   @Post(':id/reject')
   async reject(@Param('id') id: string, @Body() body: { reason?: string }, @Req() req: any) {
     return this.faiService.reject(id, body.reason || '', req.user.userId);
+  }
+
+  @ApiOperation({ summary: '导出 AS9102 FAIR PDF (Form 1/2/3)' })
+  @Get(':id/pdf')
+  async exportPdf(@Param('id') id: string, @Res({ passthrough: true }) res: any) {
+    const { buffer, fileName } = await this.faiPdfService.generatePdf(id);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+    res.send(buffer);
   }
 }

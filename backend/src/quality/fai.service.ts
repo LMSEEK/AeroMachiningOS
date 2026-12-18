@@ -189,7 +189,7 @@ export class FaiService {
     if (productId) where.productId = productId;
     if (workOrderId) where.workOrderId = workOrderId;
 
-    return this.prisma.faiReport.findMany({
+    const reports = await this.prisma.faiReport.findMany({
       where,
       include: {
         product: true,
@@ -199,6 +199,7 @@ export class FaiService {
       },
       orderBy: { createdAt: 'desc' },
     });
+    return this.fillUserNames(reports);
   }
 
   async findOne(id: string) {
@@ -206,8 +207,18 @@ export class FaiService {
       where: { id },
       include: {
         product: true,
-        productRevision: true,
-        workOrder: true,
+        productRevision: {
+          include: {
+            documents: { where: { type: 'DRAWING' } },
+          },
+        },
+        workOrder: {
+          include: {
+            salesOrder: {
+              include: { customer: true },
+            },
+          },
+        },
         characteristics: {
           orderBy: [{ operationNo: 'asc' }, { characteristicNo: 'asc' }],
         },
@@ -217,7 +228,8 @@ export class FaiService {
     if (!report) {
       throw new NotFoundException('FAI 报告不存在');
     }
-    return report;
+    const [filled] = await this.fillUserNames([report]);
+    return filled;
   }
 
   /** 查询某产品版本是否已具备批准的 FAI，供发货门禁与前端提示 */
@@ -242,6 +254,32 @@ export class FaiService {
       approvedFaiNo: approved?.faiNo || null,
       approvedAt: approved?.approvedAt || null,
     };
+  }
+
+  /**
+   * FaiReport.preparedById / approvedById 是普通 String?（schema 无 @relation），
+   * Prisma include 无法直接 join User 表。此方法收集所有 UUID，一次 findMany 批量查，
+   * 然后遍历映射 displayName → preparedByName / approvedByName。
+   */
+  private async fillUserNames<T extends { preparedById?: string | null; approvedById?: string | null }>(
+    reports: T[],
+  ): Promise<(T & { preparedByName: string | null; approvedByName: string | null })[]> {
+    const ids = [...new Set(
+      reports.flatMap((r) => [r.preparedById, r.approvedById]).filter((id): id is string => !!id),
+    )];
+    const userMap = new Map<string, string>();
+    if (ids.length > 0) {
+      const users = await this.prisma.user.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, displayName: true },
+      });
+      users.forEach((u) => userMap.set(u.id, u.displayName));
+    }
+    return reports.map((r) => ({
+      ...r,
+      preparedByName: r.preparedById ? userMap.get(r.preparedById) ?? null : null,
+      approvedByName: r.approvedById ? userMap.get(r.approvedById) ?? null : null,
+    }));
   }
 
   private async getDraftReport(id: string) {
