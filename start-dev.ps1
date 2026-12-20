@@ -77,11 +77,21 @@ if (Test-Port 9000) {
     }
 }
 
-# 4. Redis（不装就跳过）
+# 4. Redis（绿色版免安装，msiexec /a 解压到 C:\Redis\Redis\）
+$redisExe = "C:\Redis\Redis\redis-server.exe"
+$redisConf = "C:\Redis\Redis\redis.windows.conf"
 if (Test-Port 6379) {
     Write-Host "[OK] Redis 已在跑 (6379)" -ForegroundColor Green
+} elseif (Test-Path $redisExe) {
+    Write-Host "[..] 启动 Redis..." -ForegroundColor Yellow
+    Start-Process -FilePath $redisExe -ArgumentList @($redisConf) -WindowStyle Hidden
+    if (Wait-Port 6379 5000) {
+        Write-Host "[OK] Redis 已启动 (6379)" -ForegroundColor Green
+    } else {
+        Write-Host "[FAIL] Redis 启动失败" -ForegroundColor Red
+    }
 } else {
-    Write-Host "[WARN] Redis 未安装，限流降级放行" -ForegroundColor Yellow
+    Write-Host "[SKIP] Redis 未安装 (降级放行)" -ForegroundColor Yellow
 }
 
 # 5. 启动后端（新 PowerShell 窗口）
