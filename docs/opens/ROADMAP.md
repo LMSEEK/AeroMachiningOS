@@ -68,18 +68,20 @@
 
 ---
 
-## v1.3.0 ⬜ 规划中
+## v1.3.0 🟡 规划中（部分已实现）
 
 > 主题：深化航空交付证据链、追溯可视化与计划能力。
 >
 > 以下为增强项，不进入 v1.2.0 发布阻断范围。
 
-- ⬜ AS9102 FAIR **Form 1 / 2 / 3 正式 PDF** 自动生成（现有 FAI 数据与审批流程可复用）。
-- ⬜ 序列号单件正向 / 反向追溯时间轴可视化（现有单件追溯接口可复用）。
+- 🟡 AS9102 FAIR **Form 1 / 2 / 3 正式 PDF** 自动生成（现有 FAI 数据与审批流程可复用）。
+- ✅ 序列号单件正向 / 反向追溯时间轴可视化（`GET /traceability/timeline/:serialNo` + 前端时间轴页面）。
 - ⬜ ECN 变更影响分析、BOM 级联更新、现场执行与再验证闭环（现有 ECN 状态机和版本复制可复用）。
 - ⬜ MRP 缺料预警、无限产能计算、产能约束排程（CRP）。
 - ⬜ NADCAP 深度过程记录：炉温均匀性（FUR）、槽液分析、NDT 人员资格证书。
-- ⬜ 邮件告警、Prometheus 指标、前端 Playwright E2E 等工程化增强。
+- 🟡 邮件告警（MailService + AlertNotificationService 双通道，待 SMTP 配置后实测）、Prometheus 指标（内存 metrics + 可观测性面板已实现）、前端 Playwright E2E 等工程化增强。
+- ✅ Dashboard Redis 缓存（7 个接口，TTL 5 分钟，fail-open 降级；实测 4052ms → 9ms）。
+- ✅ 可观测性面板（`GET /metrics/summary` QPS/错误率/慢请求/P95/Top路径 + 前端面板）。
 
 ---
 
@@ -102,5 +104,5 @@
 | v1.0.0 | ✅ 已发布 | 核心闭环 + 生产部署 | 历史稳定基线 |
 | v1.1.0 | ✅ 已发布 | API + SPC + PostgreSQL + MinIO | tag `v1.1.0` |
 | v1.2.0 | 🟡 候选待验收 | 交付文件包 + 公司品牌 + PDF 验真 + 受控盖章 | 验收通过后发布 |
-| v1.3.0 | ⬜ 规划中 | AS9102 PDF + 单件时间轴 + ECN 影响分析 + MRP/CRP | 待范围评审 |
+| v1.3.0 | 🟡 部分已实现 | AS9102 PDF + 单件时间轴 + ECN 影响分析 + MRP/CRP | 时间轴/可观测性/Dashboard缓存已完成 |
 | v2.0 | ⬜ 远期 | 多租户、PWA、BI、开放 API | 商业化阶段 |

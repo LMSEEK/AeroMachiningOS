@@ -1,4 +1,11 @@
 import { AlertNotificationService } from './alert-notification.service';
+import { MailService } from './mail.service';
+
+/** 创建一个禁用的 MailService mock（不影响测试） */
+function mockMail(): MailService {
+  const m = new MailService();
+  return m;
+}
 
 describe('AlertNotificationService', () => {
   const KEYS = ['ALERT_WEBHOOK_URL', 'ALERT_MIN_INTERVAL_SEC'];
@@ -27,7 +34,7 @@ describe('AlertNotificationService', () => {
     const fetchMock = jest.fn();
     global.fetch = fetchMock as any;
 
-    const svc = new AlertNotificationService();
+    const svc = new AlertNotificationService(mockMail());
     expect(svc.enabled).toBe(false);
     await expect(svc.notify('SLOW_REQUEST', 'test')).resolves.toBe(false);
     expect(fetchMock).not.toHaveBeenCalled();
@@ -39,7 +46,7 @@ describe('AlertNotificationService', () => {
     const fetchMock = jest.fn().mockResolvedValue({ ok: true });
     global.fetch = fetchMock as any;
 
-    const svc = new AlertNotificationService();
+    const svc = new AlertNotificationService(mockMail());
     await expect(svc.notify('SLOW_REQUEST', 'test')).resolves.toBe(true);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -50,7 +57,7 @@ describe('AlertNotificationService', () => {
     const fetchMock = jest.fn().mockResolvedValue({ ok: true });
     global.fetch = fetchMock as any;
 
-    const svc = new AlertNotificationService();
+    const svc = new AlertNotificationService(mockMail());
     await svc.notify('SLOW_REQUEST', 'first');
     await svc.notify('SLOW_REQUEST', 'second');
     expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -62,7 +69,7 @@ describe('AlertNotificationService', () => {
     const fetchMock = jest.fn().mockResolvedValue({ ok: true });
     global.fetch = fetchMock as any;
 
-    const svc = new AlertNotificationService();
+    const svc = new AlertNotificationService(mockMail());
     await expect(svc.notify('SLOW_REQUEST', 'test', { latency: 500 })).resolves.toBe(true);
     expect(fetchMock).toHaveBeenCalledWith(
       'https://example.com/hook',

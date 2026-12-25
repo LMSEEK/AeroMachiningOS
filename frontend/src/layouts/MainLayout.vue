@@ -94,6 +94,8 @@
           <el-menu-item index="/users">用户与角色</el-menu-item>
           <el-menu-item index="/audit-logs">审计日志</el-menu-item>
           <el-menu-item index="/retention">保存期管理</el-menu-item>
+          <el-menu-item index="/traceability/timeline">序列号时间轴</el-menu-item>
+          <el-menu-item index="/observability">可观测性面板</el-menu-item>
         </el-sub-menu>
       </el-menu>
     </el-aside>

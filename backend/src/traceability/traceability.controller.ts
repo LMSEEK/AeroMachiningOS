@@ -24,6 +24,13 @@ export class TraceabilityController {
     return this.traceabilityService.traceBySerial(serialNo);
   }
 
+  /** 序列号全链路时间轴可视化 */
+  @ApiOperation({ summary: '序列号全链路时间轴（原材料→IQC→工单→检验→完工→发货）' })
+  @Get('timeline/:serialNo')
+  async getTimeline(@Param('serialNo') serialNo: string) {
+    return this.traceabilityService.getTimeline(serialNo);
+  }
+
   @ApiOperation({ summary: '按批次号追溯' })
   @Get('lot/:lotNo')
   async traceByLot(@Param('lotNo') lotNo: string) {

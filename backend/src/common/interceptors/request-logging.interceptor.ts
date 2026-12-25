@@ -8,18 +8,23 @@ import {
 import { randomUUID } from 'crypto';
 import { Observable, tap } from 'rxjs';
 import { AlertNotificationService } from '../services/alert-notification.service';
+import { MetricsService } from '../services/metrics.service';
 
 /**
  * 请求日志拦截器：
  * - 为每个请求生成 requestId（若上游已透传则复用），写入响应头便于链路追踪
  * - 记录方法、路径、状态码、耗时；慢请求（>1s）以 warn 级别输出
  * - 不记录请求体，避免泄露密码等敏感信息
+ * - 同步写入 MetricsService 供可观测性面板查询
  */
 @Injectable()
 export class RequestLoggingInterceptor implements NestInterceptor {
   private readonly logger = new Logger('HTTP');
 
-  constructor(private readonly alert: AlertNotificationService) {}
+  constructor(
+    private readonly alert: AlertNotificationService,
+    private readonly metrics: MetricsService,
+  ) {}
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<any> {
     const http = context.switchToHttp();
@@ -42,6 +47,8 @@ export class RequestLoggingInterceptor implements NestInterceptor {
           const duration = Date.now() - start;
           const status = response.statusCode;
           const line = `[${requestId}] ${method} ${originalUrl} ${status} ${duration}ms`;
+          // 写入 metrics 收集器
+          this.metrics.record({ timestamp: start, method, path: originalUrl, status, duration });
           if (duration > 1000) {
             this.logger.warn(`${line} (slow)`);
             this.alert.notify('SLOW_REQUEST', `${method} ${originalUrl} 耗时 ${duration}ms`, {

@@ -11,6 +11,29 @@ import { RequestLoggingInterceptor } from './common/interceptors/request-logging
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
+
+  // ===== 许可证 preflight check（客户试用防护）=====
+  try {
+    const { LicenseService } = await import('./license/license.service');
+    const licenseSvc = new LicenseService();
+    const result: any = licenseSvc.loadAndVerify();
+    if (!result.ok) {
+      // 到期/验签失败 → 任何环境都锁死（客户不能篡改日期）
+      if (result.error.includes('过期') || result.error.includes('签名验证失败') || result.error.includes('许可证文件不存在')) {
+        logger.error(`❌ ${result.error} — 系统拒绝启动`);
+        process.exit(1);
+      }
+      // 机器不匹配 → 只 warn（方案 A：客户随便换机器，到期才锁）
+      logger.warn(`⚠️ ${result.error}`);
+    } else {
+      const days = Math.ceil((new Date(result.license.expiresAt).getTime() - Date.now()) / 86400000);
+      logger.log(`📋 许可证: ${result.license.customer} | 剩余 ${days} 天 | 机器 ${licenseSvc.getMachineFingerprint()}`);
+    }
+  } catch (e) {
+    // license 模块不存在（开发环境），跳过
+    logger.debug('许可证模块未找到，跳过（开发环境正常）');
+  }
+
   // 图片以 data URL 保存（原图限 2 MB）；放宽 JSON 上限以容纳 base64 开销。
   app.useBodyParser('json', { limit: '6mb' });
   app.useBodyParser('urlencoded', { extended: true, limit: '6mb' });

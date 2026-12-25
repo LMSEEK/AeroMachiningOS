@@ -8,15 +8,18 @@ import { AlertNotificationService } from './services/alert-notification.service'
 import { RetentionService } from './services/retention.service';
 import { SignatureService } from './services/signature.service';
 import { AuditEvidenceService } from './services/audit-evidence.service';
+import { MetricsService } from './services/metrics.service';
+import { MailService } from './services/mail.service';
 import { RequestLoggingInterceptor } from './interceptors/request-logging.interceptor';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { RolesGuard } from './guards/roles.guard';
 import { AuditController } from './controllers/audit.controller';
 import { RetentionController } from './controllers/retention.controller';
+import { MetricsController } from './controllers/metrics.controller';
 
 @Module({
   imports: [PrismaModule],
-  controllers: [AuditController, RetentionController],
+  controllers: [AuditController, RetentionController, MetricsController],
   providers: [
     AuditService,
     NumberingService,
@@ -26,6 +29,8 @@ import { RetentionController } from './controllers/retention.controller';
     RetentionService,
     SignatureService,
     AuditEvidenceService,
+    MetricsService,
+    MailService,
     RequestLoggingInterceptor,
     JwtAuthGuard,
     RolesGuard,
@@ -39,6 +44,8 @@ import { RetentionController } from './controllers/retention.controller';
     RetentionService,
     SignatureService,
     AuditEvidenceService,
+    MetricsService,
+    MailService,
     RequestLoggingInterceptor,
     JwtAuthGuard,
     RolesGuard,

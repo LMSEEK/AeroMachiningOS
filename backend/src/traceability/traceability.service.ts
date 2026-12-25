@@ -182,6 +182,139 @@ export class TraceabilityService {
     };
   }
 
+  /**
+   * 序列号全链路时间轴可视化
+   * 输入 SN，输出按时间排序的事件数组：
+   * 原材料入库 → IQC 放行 → 工单开工 → 工序检验 → 完工 → 发货 → 开票
+   */
+  async getTimeline(serialNo: string) {
+    const kw = (serialNo || '').trim();
+    if (!kw) {
+      throw new BadRequestException('请输入产品序列号');
+    }
+
+    const unit = await this.prisma.productUnit.findUnique({
+      where: { serialNo: kw },
+      include: {
+        product: true,
+        workOrder: { include: { salesOrder: { include: { customer: true } }, materialLot: { include: { material: true } } } },
+        shipmentItem: { include: { shipment: { include: { salesOrder: { include: { customer: true } } } } } },
+      },
+    });
+    if (!unit) {
+      throw new NotFoundException('未找到该产品序列号');
+    }
+
+    const lot = unit.workOrder?.materialLot;
+
+    const events: Array<{
+      time: string;
+      type: string;
+      title: string;
+      description: string;
+      status: 'completed' | 'current' | 'pending';
+    }> = [];
+
+    // 1. 原材料入库
+    if (lot) {
+      events.push({
+        time: lot.createdAt.toISOString(),
+        type: 'MATERIAL_INBOUND',
+        title: `原材料入库: ${lot.material?.name || lot.materialId}`,
+        description: `批次 ${lot.lotNo} / 炉批号 ${lot.heatNo || '无'} / 数量 ${lot.quantity} ${lot.unit}`,
+        status: 'completed',
+      });
+    }
+
+    // 2. IQC 放行
+    if (lot?.releasedAt) {
+      events.push({
+        time: lot.releasedAt.toISOString(),
+        type: 'IQC_RELEASED',
+        title: 'IQC 检验放行',
+        description: lot.urgentReleased ? '紧急放行' : '正常放行',
+        status: 'completed',
+      });
+    }
+
+    // 3. 工单开工
+    if (unit.workOrder) {
+      events.push({
+        time: unit.workOrder.createdAt.toISOString(),
+        type: 'WORK_ORDER_CREATED',
+        title: `工单创建: ${unit.workOrder.workOrderNo}`,
+        description: `产品 ${unit.workOrder.productId} / 状态 ${unit.workOrder.status}`,
+        status: unit.workOrder.status === 'CLOSED' || unit.workOrder.status === 'COMPLETED' ? 'completed' : 'current',
+      });
+    }
+
+    // 4. 工序检验（取最新一条）
+    if (unit.workOrderId) {
+      const inspections = await this.prisma.inspectionRecord.findMany({
+        where: { workOrderId: unit.workOrderId },
+        orderBy: { inspectedAt: 'desc' },
+        take: 5,
+      });
+      for (const insp of inspections) {
+        events.push({
+          time: (insp.inspectedAt || insp.createdAt).toISOString(),
+          type: 'INSPECTION',
+          title: `工序检验: ${insp.inspectionType}`,
+          description: `结果 ${insp.result} / 检验员 ${(insp as any).inspectedBy || '未记录'}`,
+          status: insp.result === 'PASS' || insp.result === 'ACCEPTED' ? 'completed' : 'current',
+        });
+      }
+    }
+
+    // 5. 完工
+    if (unit.completedAt) {
+      events.push({
+        time: unit.completedAt.toISOString(),
+        type: 'COMPLETED',
+        title: '产品完工',
+        description: `序列号 ${unit.serialNo} / 状态 ${unit.status}`,
+        status: 'completed',
+      });
+    }
+
+    // 6. 发货
+    if (unit.shipmentItem?.shipment) {
+      const ship = unit.shipmentItem.shipment;
+      events.push({
+        time: (ship.shippedAt || ship.createdAt).toISOString(),
+        type: 'SHIPPED',
+        title: `发货: ${(ship as any).shipmentNo || ship.id}`,
+        description: `客户 ${ship.salesOrder?.customer?.name || '未知'} / CoC ${(ship as any).cocNo || '无'}`,
+        status: 'completed',
+      });
+    }
+
+    // 7. 当前状态
+    const statusMap: Record<string, string> = {
+      IN_PROCESS: '在制',
+      COMPLETED: '已完工',
+      SHIPPED: '已发货',
+      SCRAPPED: '已报废',
+    };
+    events.push({
+      time: unit.updatedAt.toISOString(),
+      type: 'CURRENT_STATUS',
+      title: `当前状态: ${statusMap[unit.status] || unit.status}`,
+      description: `产品 ${unit.product?.name || unit.productId} / 序列号 ${unit.serialNo}`,
+      status: 'current',
+    });
+
+    // 按时间升序排列
+    events.sort((a, b) => new Date(a.time).getTime() - new Date(b.time).getTime());
+
+    return {
+      serialNo: unit.serialNo,
+      product: unit.product?.name || unit.productId,
+      status: unit.status,
+      events,
+    };
+  }
+
   private async buildLotTrace(matchedBy: string, keyword: string, lotIds: string[]) {
     const lots = await this.prisma.materialLot.findMany({
       where: { id: { in: lotIds } },

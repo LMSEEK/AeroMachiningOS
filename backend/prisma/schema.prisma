@@ -606,6 +606,7 @@ model WorkOrder {
   @@index([productionOrderId])
   @@index([productId])
   @@index([status])
+  @@index([createdAt])
 }
 
 /// 工单材料批次消耗记录（一个工单可消耗多个批次，支撑批次级追溯）
@@ -689,6 +690,7 @@ model InspectionRecord {
   @@index([result])
   @@index([sourceType, sourceId])
   @@index([createdAt])
+  @@index([inspectedAt])
 }
 
 /// 来料检验（IQC）检查项
@@ -1226,6 +1228,7 @@ model Shipment {
   @@index([salesOrderId])
   @@index([status])
   @@index([releaseStatus])
+  @@index([shippedAt])
 }
 
 /// 交付文件包：CoC、检验报告、材料证书、FAI、NCR 等随货文件

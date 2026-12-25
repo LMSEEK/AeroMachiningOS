@@ -1,5 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import Redis from 'ioredis';
 import {
   SALES_ORDER_OPEN_STATUSES,
   WORK_ORDER_ACTIVE_STATUSES,
@@ -8,11 +9,53 @@ import {
   WORK_ORDER_STATUS,
 } from '../common/constants/status.constants';
 
+/** Dashboard 缓存 TTL（秒），默认 5 分钟 */
+const CACHE_TTL_SEC = 300;
+
 @Injectable()
-export class DashboardService {
-  constructor(private readonly prisma: PrismaService) {}
+export class DashboardService implements OnModuleDestroy {
+  private readonly logger = new Logger(DashboardService.name);
+  private redis: Redis | null = null;
+
+  constructor(private readonly prisma: PrismaService) {
+    const url = process.env.REDIS_URL || process.env.REDIS_HOST;
+    if (url) {
+      this.redis = new Redis(url, {
+        maxRetriesPerRequest: 1,
+        retryStrategy: (times) => Math.min(times * 200, 2000),
+      });
+    } else {
+      this.logger.warn('Redis 未配置，Dashboard 缓存已禁用（直接查库）');
+    }
+  }
+
+  onModuleDestroy() {
+    this.redis?.disconnect();
+  }
+
+  /** 带缓存的查询：先读 Redis，miss 则查库并写缓存 */
+  private async cached<T>(key: string, ttlSec: number, fetcher: () => Promise<T>): Promise<T> {
+    if (this.redis) {
+      try {
+        const cached = await this.redis.get(key);
+        if (cached) return JSON.parse(cached) as T;
+      } catch {
+        // Redis 异常则降级直接查库
+      }
+    }
+    const data = await fetcher();
+    if (this.redis) {
+      try {
+        await this.redis.setex(key, ttlSec, JSON.stringify(data));
+      } catch {
+        // 写缓存失败不影响主流程
+      }
+    }
+    return data;
+  }
 
   async getOverview() {
+    return this.cached('dashboard:overview', CACHE_TTL_SEC, async () => {
     const today = new Date();
 
     const [
@@ -48,10 +91,12 @@ export class DashboardService {
       pendingInspections,
       overdueShipments,
     };
+    });
   }
 
   /** WorkOrder 按状态分组统计（用于 Dashboard 可视化） */
   async getWorkOrderBreakdown() {
+    return this.cached('dashboard:wo-breakdown', CACHE_TTL_SEC, async () => {
     const counts = await this.prisma.workOrder.groupBy({
       by: ['status'],
       _count: { status: true },
@@ -63,9 +108,11 @@ export class DashboardService {
       map[row.status] = row._count.status || 0;
     }
     return allStatuses.map(s => ({ status: s, count: map[s] || 0 }));
+    });
   }
 
   async getProductionStats() {
+    return this.cached('dashboard:production', CACHE_TTL_SEC, async () => {
     const today = new Date();
     const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
 
@@ -91,9 +138,11 @@ export class DashboardService {
       yieldRate,
       orderCount: workOrders.length,
     };
+    });
   }
 
   async getQualityStats() {
+    return this.cached('dashboard:quality', CACHE_TTL_SEC, async () => {
     const today = new Date();
     const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
 
@@ -121,9 +170,11 @@ export class DashboardService {
       passRate,
       ncrCount: ncrs.length,
     };
+    });
   }
 
   async getSalesStats() {
+    return this.cached('dashboard:sales', CACHE_TTL_SEC, async () => {
     const today = new Date();
     const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
     const lastMonthStart = new Date(today.getFullYear(), today.getMonth() - 1, 1);
@@ -151,9 +202,11 @@ export class DashboardService {
       lastMonthRevenue: lastMonthRevenue.toFixed(2),
       growthRate,
     };
+    });
   }
 
   async getInventoryStats() {
+    return this.cached('dashboard:inventory', CACHE_TTL_SEC, async () => {
     const lots = await this.prisma.materialLot.findMany({});
 
     const totalQuantity = lots.reduce((sum, lot) => sum + Number(lot.quantity), 0);
@@ -162,9 +215,11 @@ export class DashboardService {
       totalLots: lots.length,
       totalQuantity: totalQuantity.toFixed(2),
     };
+    });
   }
 
   async getRecentActivities(limit = 10) {
+    return this.cached(`dashboard:activities:${limit}`, CACHE_TTL_SEC, async () => {
     const [recentOrders, recentShipments, recentInspections] = await Promise.all([
       this.prisma.salesOrder.findMany({
         orderBy: { createdAt: 'desc' },
@@ -202,5 +257,6 @@ export class DashboardService {
     ];
 
     return activities.sort((a, b) => new Date(b.time).getTime() - new Date(a.time).getTime()).slice(0, limit);
+    });
   }
 }

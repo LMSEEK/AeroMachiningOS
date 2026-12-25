@@ -1,7 +1,10 @@
 import { DashboardService } from './dashboard.service';
 
 function makeService(prisma: any) {
-  return new DashboardService(prisma as any);
+  const svc = new DashboardService(prisma as any);
+  // 测试环境强制禁用 Redis 缓存，避免用例间缓存污染
+  (svc as any).redis = null;
+  return svc;
 }
 
 function dec(n: number) {

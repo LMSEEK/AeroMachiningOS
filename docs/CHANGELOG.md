@@ -40,6 +40,21 @@
 
 ---
 
+## v1.3.0 — 开发中（未发布）
+
+> 主题：性能优化、追溯可视化、可观测性与邮件告警增强
+
+### 本轮增强（2026-12-25）
+
+- perf: Dashboard 7 个接口接入 Redis 缓存（TTL 5 分钟，fail-open 降级），实测 Dashboard 从 4052ms 降至 9ms（约 450 倍）；新增 `WorkOrder.createdAt` / `InspectionRecord.inspectedAt` / `Shipment.shippedAt` 三个索引迁移。
+- feat: 序列号单件全链路时间轴 — `GET /traceability/timeline/:serialNo` 聚合原材料入库→IQC放行→工单创建→工序检验→完工→发货→当前状态；前端新增「序列号时间轴」页面（系统管理菜单下）。
+- feat: 可观测性面板 — 新增内存环形缓冲 MetricsService（1000 条）+ RequestLoggingInterceptor 自动记录；`GET /metrics/summary?seconds=60` 返回 QPS / 总请求 / 错误率 / 慢请求 / P50/P95/P99 / Top 路径；前端新增「可观测性面板」页面。
+- feat: 邮件告警 — MailService（nodemailer 封装，fail-open）接入 AlertNotificationService，告警时 Webhook + 邮件双通道；新增 SMTP_HOST/PORT/USER/PASS/FROM + ALERT_EMAIL_TO 配置项（待 SMTP 配置后实测）。
+- fix: 时间轴与可观测性前端页面改用项目封装的 `../../api` 实例（自动带 baseURL + token），修复原先原生 axios 请求发到前端 dev server 导致接口 404 的问题。
+- fix: Dashboard 单元测试强制禁用 Redis 缓存，避免用例间缓存污染导致的 passRate / growthRate 断言失败。
+
+---
+
 ## v1.1.0 — 2026-12-12
 
 > Git tag：`v1.1.0`（`1d38de3`）；发布说明：[versions/v1.1.0/README.md](versions/v1.1.0/README.md)

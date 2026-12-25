@@ -160,6 +160,16 @@ const routes = [
         component: () => import('../views/system/AuditLogs.vue'),
       },
       {
+        path: 'traceability/timeline',
+        name: 'TraceabilityTimeline',
+        component: () => import('../views/traceability/Timeline.vue'),
+      },
+      {
+        path: 'observability',
+        name: 'Observability',
+        component: () => import('../views/system/Observability.vue'),
+      },
+      {
         path: 'retention',
         name: 'Retention',
         component: () => import('../views/system/Retention.vue'),
