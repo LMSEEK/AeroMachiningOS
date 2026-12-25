@@ -64,10 +64,10 @@
                 type="success"
                 size="small"
                 :loading="batchGenerating"
-                :disabled="!result.purchaseRequirements?.length"
+                :disabled="!actualShortageCount"
                 @click="batchGeneratePO"
               >
-                一键生成全部（{{ result.purchaseRequirements?.length || 0 }} 项缺料）
+                一键生成全部（{{ actualShortageCount }} 项缺料）
               </el-button>
             </div>
             <el-table
@@ -299,7 +299,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import { Refresh, TrendCharts, Cpu } from '@element-plus/icons-vue'
 import { mrpApi, productApi, supplierApi, purchaseOrderApi } from '../../api'
@@ -308,6 +308,12 @@ import type { Product } from '../../types'
 const running = ref(false)
 const result = ref<any>(null)
 const activeTab = ref('purchase')
+
+// 实际缺料数（shortage > 0 且有建议供应商）
+const actualShortageCount = computed(() => {
+  const reqs = result.value?.purchaseRequirements || []
+  return reqs.filter((r: any) => r.shortage > 0 && r.suggestedSupplierId).length
+})
 
 // 一键生成全部采购单（按供应商分组自动创建）
 async function batchGeneratePO() {
@@ -335,7 +341,7 @@ async function batchGeneratePO() {
     const res = await purchaseOrderApi.generateFromMrp(items)
     ElMessage.success(`已生成 ${res.data.generatedCount} 张采购订单`)
     // 重新加载 MRP 结果
-    await runMrp()
+    await runFull()
   } catch (error) {
     ElMessage.error(errorMessage(error))
   } finally {
