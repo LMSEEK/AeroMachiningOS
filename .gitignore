@@ -63,3 +63,22 @@ uploads/
 backups/
 certs/
 secrets/
+
+# License 密钥与签发产物（私钥绝不能入库）
+license-keys/
+backend/license.dat
+# 密钥生成脚本（含私钥操作逻辑）
+backend/scripts/gen-keys.js
+backend/scripts/gen-license.js
+
+# 构建产物
+backend/dist-obfuscated/
+backend/prisma-compiled/
+release/
+
+# 运行时数据
+dump.rdb
+screenshots/
+
+# 根目录预览 PDF（非交付文档）
+/*.pdf
