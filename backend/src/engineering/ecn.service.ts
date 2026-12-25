@@ -564,4 +564,128 @@ export class EcnService {
     }
     return candidate;
   }
+
+  /**
+   * 自动影响分析：
+   * - BOM 级联：该产品的 BOM 物料/子件清单
+   * - 在制工单：引用该产品版本的未完工工单
+   * - 待发货：关联的 READY 状态发货单
+   * - 客户：关联的销售订单客户
+   * - 风险等级：基于受影响数量自动判定
+   */
+  async impactAnalysis(id: string) {
+    const change = await this.prisma.engineeringChange.findUnique({ where: { id } });
+    if (!change) {
+      throw new NotFoundException('工程变更单不存在');
+    }
+
+    const result = {
+      ecnNo: change.ecnNo,
+      changeType: change.changeType,
+      productId: change.productId,
+      productRevisionId: change.productRevisionId,
+      bom: [] as any[],
+      openWorkOrders: [] as any[],
+      pendingShipments: [] as any[],
+      affectedCustomers: [] as any[],
+      riskLevel: 'LOW' as 'LOW' | 'MEDIUM' | 'HIGH',
+      summary: '',
+    };
+
+    // 1. BOM 级联
+    if (change.productId) {
+      const boms = await this.prisma.productBOM.findMany({
+        where: { productId: change.productId },
+        include: { material: true, childProduct: true },
+      });
+      result.bom = boms.map((b) => ({
+        componentType: b.componentType,
+        materialName: b.material?.name || null,
+        childProductName: b.childProduct?.name || null,
+        quantity: Number(b.quantity),
+        unit: b.unit,
+        scrapRate: Number(b.scrapRate),
+      }));
+    }
+
+    // 2. 在制工单（引用该产品的未完工工单）
+    if (change.productId) {
+      const wos = await this.prisma.workOrder.findMany({
+        where: {
+          productId: change.productId,
+          status: { notIn: ['COMPLETED', 'CANCELLED'] },
+        },
+        select: { id: true, workOrderNo: true, status: true, quantity: true, createdAt: true },
+        orderBy: { createdAt: 'desc' },
+      });
+      result.openWorkOrders = wos.map((w) => ({
+        workOrderNo: w.workOrderNo,
+        status: w.status,
+        quantity: Number(w.quantity),
+        createdAt: w.createdAt,
+      }));
+    }
+
+    // 3. 待发货（该产品关联的 READY 发货单）
+    if (change.productId) {
+      // Shipment 通过 salesOrder 关联客户，通过 shipmentItem 关联 productUnit
+      const shipments = await this.prisma.shipment.findMany({
+        where: { status: 'READY' },
+        include: {
+          salesOrder: { include: { customer: true } },
+        },
+      });
+      // 查这些发货单的明细是否包含目标产品
+      const shipmentIds = shipments.map((s) => s.id);
+      const items = shipmentIds.length
+        ? await this.prisma.shipmentItem.findMany({
+            where: { shipmentId: { in: shipmentIds } },
+            select: { shipmentId: true, productId: true },
+          })
+        : [];
+      const itemMap = new Map<string, typeof items>();
+      for (const item of items) {
+        const arr = itemMap.get(item.shipmentId) || [];
+        arr.push(item);
+        itemMap.set(item.shipmentId, arr);
+      }
+
+      const related = shipments.filter((s) => {
+        const its = itemMap.get(s.id) || [];
+        return its.some((it) => it.productId === change.productId);
+      });
+      result.pendingShipments = related.map((s) => ({
+        shipmentNo: s.shipmentNo,
+        status: s.status,
+        shippedAt: s.shippedAt,
+        customerName: s.salesOrder?.customer?.name || null,
+      }));
+
+      // 4. 受影响客户（去重）
+      const customerSet = new Set<string>();
+      for (const s of related) {
+        const name = s.salesOrder?.customer?.name;
+        if (name) customerSet.add(name);
+      }
+      result.affectedCustomers = Array.from(customerSet);
+    }
+
+    // 5. 风险等级判定
+    const impactCount =
+      result.bom.length +
+      result.openWorkOrders.length +
+      result.pendingShipments.length;
+    if (impactCount >= 10 || result.affectedCustomers.length >= 3) {
+      result.riskLevel = 'HIGH';
+    } else if (impactCount >= 3) {
+      result.riskLevel = 'MEDIUM';
+    }
+
+    result.summary =
+      `BOM ${result.bom.length} 项 | 在制工单 ${result.openWorkOrders.length} 单 | ` +
+      `待发货 ${result.pendingShipments.length} 单 | 受影响客户 ${result.affectedCustomers.length} 家 | ` +
+      `风险等级: ${result.riskLevel}`;
+
+    return result;
+  }
 }

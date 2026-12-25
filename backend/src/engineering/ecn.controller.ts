@@ -28,6 +28,12 @@ export class EcnController {
     return this.ecnService.findOne(id);
   }
 
+  @ApiOperation({ summary: 'ECN 自动影响分析（BOM级联/在制工单/待发货/客户/风险等级）' })
+  @Get(':id/impact-analysis')
+  async impactAnalysis(@Param('id') id: string) {
+    return this.ecnService.impactAnalysis(id);
+  }
+
   @ApiOperation({ summary: '创建 ECN 变更单' })
   @Post()
   async create(@Body() dto: CreateEcnDto, @Req() req: any) {
