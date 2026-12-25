@@ -91,14 +91,17 @@
         <el-row :gutter="12">
           <el-col :span="12">
             <el-form-item label="供应商" required>
-              <el-select v-model="createForm.supplierId" filterable placeholder="请选择供应商" style="width: 100%">
-                <el-option
-                  v-for="supplier in suppliers"
-                  :key="supplier.id"
-                  :label="`${supplier.name}（${supplier.code}）`"
-                  :value="supplier.id"
-                />
-              </el-select>
+              <div style="display: flex; gap: 8px; width: 100%">
+                <el-select v-model="createForm.supplierId" filterable placeholder="请选择供应商" style="flex: 1">
+                  <el-option
+                    v-for="supplier in suppliers"
+                    :key="supplier.id"
+                    :label="`${supplier.name}（${supplier.code}）${supplier.isTemporary ? ' [临时]' : ''}`"
+                    :value="supplier.id"
+                  />
+                </el-select>
+                <el-button @click="tempSupplierVisible = true">临时供应商</el-button>
+              </div>
             </el-form-item>
           </el-col>
           <el-col :span="12">
@@ -224,6 +227,30 @@
       <template #footer>
         <el-button @click="createVisible = false">取消</el-button>
         <el-button type="primary" :loading="creating" @click="submitCreate">创建</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 临时供应商快速录入 -->
+    <el-dialog v-model="tempSupplierVisible" title="临时供应商快速录入" width="480px" destroy-on-close>
+      <el-alert type="info" :closable="false" style="margin-bottom: 12px"
+        title="仅用于研发/临时/紧急采购。保存后自动设为「待批准 + 临时」，后续在供应商管理中完成正式批准。" />
+      <el-form :model="tempSupplierForm" label-width="80px">
+        <el-form-item label="名称" required>
+          <el-input v-model="tempSupplierForm.name" placeholder="供应商全称" />
+        </el-form-item>
+        <el-form-item label="联系人">
+          <el-input v-model="tempSupplierForm.contactName" />
+        </el-form-item>
+        <el-form-item label="电话">
+          <el-input v-model="tempSupplierForm.phone" />
+        </el-form-item>
+        <el-form-item label="邮箱">
+          <el-input v-model="tempSupplierForm.email" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="tempSupplierVisible = false">取消</el-button>
+        <el-button type="primary" :loading="tempSaving" @click="saveTempSupplier">保存并选中</el-button>
       </template>
     </el-dialog>
 
@@ -404,6 +431,49 @@ const createForm = reactive<{
 
 const detailVisible = ref(false)
 const currentOrder = ref<PurchaseOrder | null>(null)
+
+// ── 临时供应商快速录入 ──
+const tempSupplierVisible = ref(false)
+const tempSaving = ref(false)
+const tempSupplierForm = reactive({
+  name: '',
+  contactName: '',
+  phone: '',
+  email: '',
+})
+
+async function saveTempSupplier() {
+  if (!tempSupplierForm.name.trim()) {
+    ElMessage.warning('请填写供应商名称')
+    return
+  }
+  tempSaving.value = true
+  try {
+    const res = await supplierApi.create({
+      code: `TMP${Date.now().toString().slice(-8)}`,
+      name: tempSupplierForm.name.trim(),
+      contactName: tempSupplierForm.contactName || undefined,
+      phone: tempSupplierForm.phone || undefined,
+      email: tempSupplierForm.email || undefined,
+      status: 'PENDING_APPROVAL',
+      isTemporary: true,
+    })
+    const newSupplier = res.data
+    suppliers.value.push(newSupplier)
+    createForm.supplierId = newSupplier.id
+    // 自动切换为研发采购（因为用了未批准供应商）
+    if (createForm.procurementType === 'PRODUCTION') {
+      createForm.procurementType = 'RND'
+      ElMessage.info('已自动切换为研发采购（临时供应商需非量产类型）')
+    }
+    tempSupplierVisible.value = false
+    ElMessage.success(`临时供应商「${newSupplier.name}」已创建并选中`)
+  } catch (error: any) {
+    ElMessage.error(error?.response?.data?.message || '创建失败')
+  } finally {
+    tempSaving.value = false
+  }
+}
 
 const receiveVisible = ref(false)
 const receiveRows = ref<ReceiveRow[]>([])

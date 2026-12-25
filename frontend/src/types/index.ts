@@ -65,6 +65,7 @@ export interface Supplier {
   address?: string
   type?: string
   status: string
+  isTemporary?: boolean
   createdAt: string
 }
 

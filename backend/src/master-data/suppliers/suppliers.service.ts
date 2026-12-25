@@ -21,6 +21,8 @@ export interface CreateSupplierDto {
   phone?: string;
   email?: string;
   address?: string;
+  status?: string;
+  isTemporary?: boolean;
 }
 
 export interface UpdateSupplierDto {
@@ -31,6 +33,7 @@ export interface UpdateSupplierDto {
   email?: string;
   address?: string;
   status?: string;
+  isTemporary?: boolean;
 }
 
 export interface CreateSupplierApprovalDto {
