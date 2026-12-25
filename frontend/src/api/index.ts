@@ -581,4 +581,5 @@ export const ecnApi = {
   reject: (id: string, reason: string) => api.post(`/engineering/ecn/${id}/reject`, { reason }),
   implement: (id: string, data?: any) => api.post(`/engineering/ecn/${id}/implement`, data || {}),
   close: (id: string, remarks?: string) => api.post(`/engineering/ecn/${id}/close`, { remarks }),
+  impactAnalysis: (id: string) => api.get(`/engineering/ecn/${id}/impact-analysis`),
 }

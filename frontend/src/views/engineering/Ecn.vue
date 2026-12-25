@@ -177,6 +177,97 @@
         </el-descriptions>
 
         <div class="section-header">
+          <span>自动影响分析</span>
+          <el-button size="small" type="primary" plain :loading="impactLoading" @click="loadImpactAnalysis">
+            {{ impactData ? '重新分析' : '运行分析' }}
+          </el-button>
+        </div>
+        <div v-if="impactData" class="impact-section">
+          <el-alert
+            :type="impactData.riskLevel === 'HIGH' ? 'error' : impactData.riskLevel === 'MEDIUM' ? 'warning' : 'success'"
+            :title="impactData.summary"
+            :closable="false"
+            show-icon
+            style="margin-bottom: 12px"
+          />
+          <el-row :gutter="12" class="impact-stats">
+            <el-col :span="6">
+              <el-card shadow="never" class="stat-card">
+                <div class="stat-value">{{ impactData.bom.length }}</div>
+                <div class="stat-label">BOM 物料项</div>
+              </el-card>
+            </el-col>
+            <el-col :span="6">
+              <el-card shadow="never" class="stat-card">
+                <div class="stat-value">{{ impactData.openWorkOrders.length }}</div>
+                <div class="stat-label">在制工单</div>
+              </el-card>
+            </el-col>
+            <el-col :span="6">
+              <el-card shadow="never" class="stat-card">
+                <div class="stat-value">{{ impactData.pendingShipments.length }}</div>
+                <div class="stat-label">待发货单</div>
+              </el-card>
+            </el-col>
+            <el-col :span="6">
+              <el-card shadow="never" class="stat-card">
+                <div class="stat-value">{{ impactData.affectedCustomers.length }}</div>
+                <div class="stat-label">受影响客户</div>
+              </el-card>
+            </el-col>
+          </el-row>
+
+          <el-tabs v-if="impactData.bom.length || impactData.openWorkOrders.length" style="margin-top: 12px">
+            <el-tab-pane :label="`BOM (${impactData.bom.length})`" v-if="impactData.bom.length">
+              <el-table :data="impactData.bom" size="small" border>
+                <el-table-column label="类型" width="100">
+                  <template #default="{ row }">{{ row.componentType === 'MATERIAL' ? '原材料' : '子件' }}</template>
+                </el-table-column>
+                <el-table-column label="物料/子件" min-width="160">
+                  <template #default="{ row }">{{ row.materialName || row.childProductName || '-' }}</template>
+                </el-table-column>
+                <el-table-column prop="quantity" label="数量" width="80" />
+                <el-table-column prop="unit" label="单位" width="60" />
+                <el-table-column prop="scrapRate" label="损耗%" width="80" />
+              </el-table>
+            </el-tab-pane>
+            <el-tab-pane :label="`在制工单 (${impactData.openWorkOrders.length})`" v-if="impactData.openWorkOrders.length">
+              <el-table :data="impactData.openWorkOrders" size="small" border>
+                <el-table-column prop="workOrderNo" label="工单号" width="170" />
+                <el-table-column label="状态" width="100">
+                  <template #default="{ row }">
+                    <el-tag size="small">{{ row.status }}</el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column prop="quantity" label="数量" width="80" />
+                <el-table-column label="创建时间" width="160">
+                  <template #default="{ row }">{{ formatDate(row.createdAt) }}</template>
+                </el-table-column>
+              </el-table>
+            </el-tab-pane>
+            <el-tab-pane :label="`待发货 (${impactData.pendingShipments.length})`" v-if="impactData.pendingShipments.length">
+              <el-table :data="impactData.pendingShipments" size="small" border>
+                <el-table-column prop="shipmentNo" label="发货单号" width="170" />
+                <el-table-column prop="customerName" label="客户" min-width="180" show-overflow-tooltip />
+                <el-table-column label="发货日期" width="160">
+                  <template #default="{ row }">{{ formatDate(row.shippedAt) }}</template>
+                </el-table-column>
+              </el-table>
+            </el-tab-pane>
+            <el-tab-pane :label="`客户 (${impactData.affectedCustomers.length})`" v-if="impactData.affectedCustomers.length">
+              <div style="padding: 8px 0">
+                <el-tag v-for="c in impactData.affectedCustomers" :key="c" size="small" style="margin: 4px">
+                  {{ c }}
+                </el-tag>
+              </div>
+            </el-tab-pane>
+          </el-tabs>
+          <el-empty v-else-if="!impactData.bom.length && !impactData.openWorkOrders.length && !impactData.pendingShipments.length"
+            description="无受影响的 BOM/工单/发货" :image-size="50" style="margin-top: 10px" />
+        </div>
+        <el-empty v-else description="点击「运行分析」自动计算 BOM 级联、在制工单、待发货和客户影响" :image-size="50" style="margin-top: 10px" />
+
+        <div class="section-header">
           <span>变更明细</span>
           <el-button v-if="editable" size="small" type="primary" plain @click="openItemDialog()">新增明细</el-button>
         </div>
@@ -340,6 +431,8 @@ const createForm = ref<any>({
 const detailVisible = ref(false)
 const detailLoading = ref(false)
 const detail = ref<any>(null)
+const impactData = ref<any>(null)
+const impactLoading = ref(false)
 
 const metaVisible = ref(false)
 const metaForm = ref<any>({})
@@ -490,6 +583,20 @@ async function loadDetail(id: string) {
 
 function onDetailClosed() {
   detail.value = null
+  impactData.value = null
+}
+
+async function loadImpactAnalysis() {
+  if (!detail.value?.id) return
+  impactLoading.value = true
+  try {
+    const res = await ecnApi.impactAnalysis(detail.value.id)
+    impactData.value = res.data
+  } catch (error) {
+    ElMessage.error(errorMessage(error))
+  } finally {
+    impactLoading.value = false
+  }
 }
 
 function openEditMeta() {
@@ -729,5 +836,25 @@ onMounted(async () => {
 
 .danger-text {
   color: #f56c6c;
+}
+
+.impact-stats {
+  margin-bottom: 4px;
+}
+
+.stat-card {
+  text-align: center;
+}
+
+.stat-value {
+  font-size: 24px;
+  font-weight: 700;
+  color: #303133;
+}
+
+.stat-label {
+  font-size: 12px;
+  color: #909399;
+  margin-top: 4px;
 }
 </style>
