@@ -20,7 +20,8 @@
       "node_modules/(?!(pdfkit|fontkit|@pdfkit|unicode-properties|linebreak|opentype.js)/)"
     ],
     "moduleNameMapper": {
-      "^pdfkit$": "<rootDir>/../jest-mocks/pdfkit.js"
+      "^pdfkit$": "<rootDir>/../jest-mocks/pdfkit.js",
+      "^nodemailer$": "<rootDir>/../jest-mocks/nodemailer.js"
     },
     "collectCoverageFrom": [
       "**/*.service.ts",
@@ -53,6 +54,7 @@
     "test:cov": "jest --coverage"
   },
   "dependencies": {
+    "@babel/helper-globals": "7.28.0",
     "@nestjs/common": "^10.0.0",
     "@nestjs/core": "^10.0.0",
     "@nestjs/jwt": "^10.2.0",

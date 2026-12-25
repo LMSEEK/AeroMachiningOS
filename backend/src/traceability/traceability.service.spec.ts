@@ -348,4 +348,80 @@ describe('TraceabilityService', () => {
       expect(result.nonconformances).toEqual([]);
     });
   });
+
+  describe('getTimeline', () => {
+    it('空序列号抛 BadRequestException', async () => {
+      const svc = new TraceabilityService({} as any);
+      await expect(svc.getTimeline('  ')).rejects.toThrow(BadRequestException);
+    });
+
+    it('未找到序列号抛 NotFoundException', async () => {
+      const prisma: any = { productUnit: { findUnique: jest.fn().mockResolvedValue(null) } };
+      const svc = new TraceabilityService(prisma);
+      await expect(svc.getTimeline('SN-X')).rejects.toThrow(NotFoundException);
+    });
+
+    it('完整事件链：原材料→IQC→工单→检验→完工→发货→当前状态', async () => {
+      const unit = {
+        id: 'u1', serialNo: 'SN-1', productId: 'p1', product: { name: '叶片' },
+        workOrderId: 'wo1', completedAt: new Date('2026-12-01'), status: 'SHIPPED',
+        updatedAt: new Date('2026-12-02'),
+        workOrder: {
+          id: 'wo1', workOrderNo: 'WO-1', status: 'COMPLETED', createdAt: new Date('2026-11-20'),
+          materialLot: {
+            lotNo: 'LOT-1', heatNo: 'H-1', quantity: 10, unit: 'PCS',
+            createdAt: new Date('2026-11-10'), releasedAt: new Date('2026-11-12'),
+            urgentReleased: false, material: { name: '钛合金' }, materialId: 'm1',
+          },
+        },
+        shipmentItem: {
+          shipment: {
+            id: 'sh1', shippedAt: new Date('2026-12-03'), createdAt: new Date('2026-12-03'),
+            salesOrder: { customer: { name: '客户A' } },
+          },
+        },
+      };
+      const prisma: any = {
+        productUnit: { findUnique: jest.fn().mockResolvedValue(unit) },
+        inspectionRecord: {
+          findMany: jest.fn().mockResolvedValue([
+            { inspectedAt: new Date('2026-11-25'), inspectionType: 'FINAL', result: 'PASS', createdAt: new Date('2026-11-25') },
+          ]),
+        },
+      };
+      const svc = new TraceabilityService(prisma);
+      const result = await svc.getTimeline('SN-1');
+      expect(result.serialNo).toBe('SN-1');
+      expect(result.product).toBe('叶片');
+      expect(result.status).toBe('SHIPPED');
+      // 7 个事件：原材料 + IQC + 工单 + 检验 + 完工 + 发货 + 当前状态
+      expect(result.events.length).toBe(7);
+      const types = result.events.map(e => e.type);
+      expect(types).toContain('MATERIAL_INBOUND');
+      expect(types).toContain('IQC_RELEASED');
+      expect(types).toContain('WORK_ORDER_CREATED');
+      expect(types).toContain('INSPECTION');
+      expect(types).toContain('COMPLETED');
+      expect(types).toContain('SHIPPED');
+      expect(types).toContain('CURRENT_STATUS');
+    });
+
+    it('无工单无发货的简化场景只返回当前状态', async () => {
+      const unit = {
+        id: 'u2', serialNo: 'SN-2', productId: 'p2', product: null,
+        workOrderId: null, completedAt: null, status: 'IN_PROCESS',
+        updatedAt: new Date('2026-12-01'),
+        workOrder: null, shipmentItem: null,
+      };
+      const prisma: any = {
+        productUnit: { findUnique: jest.fn().mockResolvedValue(unit) },
+        inspectionRecord: { findMany: jest.fn().mockResolvedValue([]) },
+      };
+      const svc = new TraceabilityService(prisma);
+      const result = await svc.getTimeline('SN-2');
+      expect(result.events.length).toBe(1);
+      expect(result.events[0].type).toBe('CURRENT_STATUS');
+      expect(result.product).toBe('p2');
+    });
+  });
 });

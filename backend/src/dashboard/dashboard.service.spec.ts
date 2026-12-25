@@ -7,6 +7,12 @@ function makeService(prisma: any) {
   return svc;
 }
 
+function makeServiceWithRedis(prisma: any, redisMock: any) {
+  const svc = new DashboardService(prisma as any);
+  (svc as any).redis = redisMock;
+  return svc;
+}
+
 function dec(n: number) {
   return { toNumber: () => n };
 }
@@ -167,6 +173,65 @@ describe('DashboardService', () => {
       await svc.getRecentActivities();
       await svc.getRecentActivities(undefined);
       // 两次调用不传值，确保默认值分支覆盖
+    });
+  });
+
+  describe('Redis 缓存分支', () => {
+    it('缓存命中时直接返回缓存数据，不查库', async () => {
+      const prisma: any = {
+        customer: { count: jest.fn() },
+        salesOrder: { count: jest.fn() },
+        workOrder: { count: jest.fn() },
+        shipment: { count: jest.fn() },
+        inspectionRecord: { count: jest.fn() },
+        productionOrder: { count: jest.fn() },
+      };
+      const cachedData = { totalCustomers: 99 };
+      const redisMock = {
+        get: jest.fn().mockResolvedValue(JSON.stringify(cachedData)),
+        setex: jest.fn().mockResolvedValue('OK'),
+      };
+      const svc = makeServiceWithRedis(prisma, redisMock);
+      const result = await svc.getOverview();
+      expect(result).toEqual(cachedData);
+      expect(prisma.customer.count).not.toHaveBeenCalled();
+    });
+
+    it('缓存未命中时查库并写入缓存', async () => {
+      const prisma: any = {
+        customer: { count: jest.fn().mockResolvedValue(3) },
+        salesOrder: { count: jest.fn().mockResolvedValue(5) },
+        workOrder: { count: jest.fn().mockResolvedValue(7) },
+        shipment: { count: jest.fn().mockResolvedValue(2) },
+        inspectionRecord: { count: jest.fn().mockResolvedValue(1) },
+        productionOrder: { count: jest.fn().mockResolvedValue(4) },
+      };
+      const redisMock = {
+        get: jest.fn().mockResolvedValue(null),
+        setex: jest.fn().mockResolvedValue('OK'),
+      };
+      const svc = makeServiceWithRedis(prisma, redisMock);
+      const result = await svc.getOverview();
+      expect(result.totalCustomers).toBe(3);
+      expect(redisMock.setex).toHaveBeenCalled();
+    });
+
+    it('Redis 异常时降级直接查库（fail-open）', async () => {
+      const prisma: any = {
+        customer: { count: jest.fn().mockResolvedValue(3) },
+        salesOrder: { count: jest.fn().mockResolvedValue(5) },
+        workOrder: { count: jest.fn().mockResolvedValue(7) },
+        shipment: { count: jest.fn().mockResolvedValue(2) },
+        inspectionRecord: { count: jest.fn().mockResolvedValue(1) },
+        productionOrder: { count: jest.fn().mockResolvedValue(4) },
+      };
+      const redisMock = {
+        get: jest.fn().mockRejectedValue(new Error('Redis down')),
+        setex: jest.fn().mockRejectedValue(new Error('Redis down')),
+      };
+      const svc = makeServiceWithRedis(prisma, redisMock);
+      const result = await svc.getOverview();
+      expect(result.totalCustomers).toBe(3);
     });
   });
 });
