@@ -138,3 +138,63 @@ describe('NumberingService 其他单号', () => {
     await expect(service.generateOrderNo('CUST')).resolves.toBe(`CUST-${y}-0001`);
   });
 });
+
+// ── 批量覆盖所有 count-based 单号生成方法 ──
+describe('NumberingService 批量单号生成', () => {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+
+  // [方法名, prisma模型, 期望格式函数]
+  const cases: [string, string, (count: number) => string][] = [
+    ['generateRfqNo', 'rfq', (c) => `RFQ-${y}${m}${d}-${String(c + 1).padStart(3, '0')}`],
+    ['generateQuoteNo', 'quote', (c) => `QUO-${y}${m}${d}-${String(c + 1).padStart(3, '0')}`],
+    ['generatePoNo', 'purchaseOrder', (c) => `PO-${y}${m}-${String(c + 1).padStart(4, '0')}`],
+    ['generateSprNo', 'suspiciousPartReport', (c) => `SPR-${y}${m}${d}-${String(c + 1).padStart(3, '0')}`],
+    ['generateShipmentNo', 'shipment', (c) => `SHP-${y}${m}${d}-${String(c + 1).padStart(3, '0')}`],
+    ['generateShipmentCocNo', 'shipmentDocument', (c) => `COC-${y}${m}${d}-${String(c + 1).padStart(3, '0')}`],
+    ['generateInvoiceNo', 'invoice', (c) => `INV-${y}${m}-${String(c + 1).padStart(4, '0')}`],
+    ['generatePayableNo', 'payable', (c) => `AP-${y}${m}-${String(c + 1).padStart(4, '0')}`],
+    ['generatePaymentNo', 'payment', (c) => `PAY-${y}${m}${d}-${String(c + 1).padStart(3, '0')}`],
+    ['generateStocktakeNo', 'stocktake', (c) => `ST-${y}${m}${d}-${String(c + 1).padStart(3, '0')}`],
+    ['generateMaintenancePlanNo', 'maintenancePlan', (c) => `MP-${y}${m}-${String(c + 1).padStart(4, '0')}`],
+    ['generateMaintenanceRecordNo', 'maintenanceRecord', (c) => `MNT-${y}${m}${d}-${String(c + 1).padStart(3, '0')}`],
+    ['generateCalibrationRecordNo', 'calibrationRecord', (c) => `CAL-${y}${m}${d}-${String(c + 1).padStart(3, '0')}`],
+    ['generateOutsourcingNo', 'outsourcingOrder', (c) => `OUT-${y}${m}${d}-${String(c + 1).padStart(3, '0')}`],
+    ['generateFaiNo', 'faiReport', (c) => `FAI-${y}${m}${d}-${String(c + 1).padStart(3, '0')}`],
+    ['generateEcnNo', 'engineeringChange', (c) => `ECN-${y}${m}${d}-${String(c + 1).padStart(3, '0')}`],
+    ['generateRequalificationNo', 'processRequalification', (c) => `RQ-${y}${m}${d}-${String(c + 1).padStart(3, '0')}`],
+    ['generateScarNo', 'scar', (c) => `SCAR-${y}${m}${d}-${String(c + 1).padStart(3, '0')}`],
+    ['generateRoutingNo', 'routing', (c) => `RT-${y}${m}-${String(c + 1).padStart(4, '0')}`],
+  ];
+
+  it.each(cases)('%s 生成正确格式（count=0）', async (method, model, expected) => {
+    const prisma: any = { [model]: { count: jest.fn().mockResolvedValue(0) } };
+    const service = new NumberingService(prisma);
+    await expect((service as any)[method]()).resolves.toBe(expected(0));
+  });
+
+  it.each(cases)('%s 生成正确格式（count=5）', async (method, model, expected) => {
+    const prisma: any = { [model]: { count: jest.fn().mockResolvedValue(5) } };
+    const service = new NumberingService(prisma);
+    await expect((service as any)[method]()).resolves.toBe(expected(5));
+  });
+
+  it('generateProductionNo 按销售订单计数', async () => {
+    const prisma: any = {
+      productionOrder: { count: jest.fn().mockResolvedValue(2) },
+    };
+    const service = new NumberingService(prisma);
+    await expect(service.generateProductionNo('SO-001')).resolves.toBe('SO-001-PR-03');
+  });
+
+  it('generateInspectionNo 10次重试全被占用时抛异常', async () => {
+    const prisma: any = {
+      sequenceCounter: { upsert: jest.fn().mockResolvedValue({ value: 1 }) },
+      inspectionRecord: { findUnique: jest.fn().mockResolvedValue({ inspectionNo: 'taken' }) },
+    };
+    const service = new NumberingService(prisma);
+    await expect(service.generateInspectionNo()).rejects.toThrow('无法生成唯一的检验单号');
+  });
+});
