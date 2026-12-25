@@ -114,6 +114,30 @@
           </el-col>
         </el-row>
 
+        <!-- 采购类型 -->
+        <el-row :gutter="12">
+          <el-col :span="12">
+            <el-form-item label="采购类型">
+              <el-select v-model="createForm.procurementType" style="width: 100%">
+                <el-option label="量产采购" value="PRODUCTION" />
+                <el-option label="研发采购" value="RND" />
+                <el-option label="临时采购" value="TEMPORARY" />
+                <el-option label="紧急采购" value="EMERGENCY" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="到货方式">
+              <el-select v-model="createForm.shipMethod" clearable placeholder="运输方式" style="width: 100%">
+                <el-option label="自提" value="SELF_PICKUP" />
+                <el-option label="快递" value="EXPRESS" />
+                <el-option label="物流" value="LOGISTICS" />
+                <el-option label="空运" value="AIR" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+        </el-row>
+
         <!-- 航空采购扩展字段 -->
         <el-divider content-position="left">航空采购要求</el-divider>
         <el-row :gutter="12">
@@ -353,20 +377,28 @@ const createVisible = ref(false)
 const createForm = reactive<{
   supplierId: string
   requiredDate: string
+  procurementType: string
+  shipMethod: string
   qualityReq: string
   packingReq: string
   heatNoRequired: boolean
   paymentTerms: string
   currency: string
+  shippingAddress: string
+  remarks: string
   items: { materialId: string; quantity: number; unitPrice: number }[]
 }>({
   supplierId: '',
   requiredDate: '',
+  procurementType: 'PRODUCTION',
+  shipMethod: '',
   qualityReq: '',
   packingReq: '',
   heatNoRequired: true,
   paymentTerms: '',
   currency: 'CNY',
+  shippingAddress: '',
+  remarks: '',
   items: [],
 })
 
@@ -463,11 +495,15 @@ async function loadOptions() {
 function openCreate() {
   createForm.supplierId = ''
   createForm.requiredDate = ''
+  createForm.procurementType = 'PRODUCTION'
+  createForm.shipMethod = ''
   createForm.qualityReq = ''
   createForm.packingReq = ''
   createForm.heatNoRequired = true
   createForm.paymentTerms = ''
   createForm.currency = 'CNY'
+  createForm.shippingAddress = ''
+  createForm.remarks = ''
   createForm.items = [{ materialId: '', quantity: 1, unitPrice: 0 }]
   createVisible.value = true
   if (!suppliers.value.length || !materials.value.length) {
@@ -507,11 +543,15 @@ async function submitCreate() {
     const poRes = await purchaseOrderApi.create({
       supplierId: createForm.supplierId,
       requiredDate: createForm.requiredDate || undefined,
+      procurementType: createForm.procurementType,
       qualityReq: createForm.qualityReq || undefined,
       packingReq: createForm.packingReq || undefined,
       heatNoRequired: createForm.heatNoRequired,
       paymentTerms: createForm.paymentTerms || undefined,
       currency: createForm.currency,
+      shipMethod: createForm.shipMethod || undefined,
+      shippingAddress: createForm.shippingAddress || undefined,
+      remarks: createForm.remarks || undefined,
       sourceType: 'MANUAL',
     })
     for (const item of validItems) {

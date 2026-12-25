@@ -50,7 +50,18 @@ describe('ProcurementService', () => {
         supplier: { findUnique: jest.fn().mockResolvedValue({ id: 'sup1', code: 'SUP1', status: 'INACTIVE' }) },
       };
       const { svc } = makeService(prisma);
-      await expect(svc.createPurchaseOrder({ supplierId: 'sup1' }, 'u1')).rejects.toThrow('已停用');
+      await expect(svc.createPurchaseOrder({ supplierId: 'sup1' }, 'u1')).rejects.toThrow('已批准供应商');
+    });
+
+    it('研发采购允许非ACTIVE供应商', async () => {
+      const prisma: any = {
+        supplier: { findUnique: jest.fn().mockResolvedValue({ id: 'sup1', code: 'SUP1', status: 'PENDING_APPROVAL' }) },
+        purchaseOrder: { create: jest.fn().mockResolvedValue({ id: 'po1', poNo: 'PO-001' }) },
+      };
+      const { svc, numberingService } = makeService(prisma);
+      numberingService.generatePoNo.mockResolvedValue('PO-001');
+      const result = await svc.createPurchaseOrder({ supplierId: 'sup1', procurementType: 'RND' }, 'u1');
+      expect(result.id).toBe('po1');
     });
 
     it('创建采购订单成功', async () => {

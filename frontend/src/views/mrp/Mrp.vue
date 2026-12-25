@@ -60,6 +60,15 @@
               >
                 生成采购订单（已选 {{ selectedRequirements.length }} 项）
               </el-button>
+              <el-button
+                type="success"
+                size="small"
+                :loading="batchGenerating"
+                :disabled="!result.purchaseRequirements?.length"
+                @click="batchGeneratePO"
+              >
+                一键生成全部（{{ result.purchaseRequirements?.length || 0 }} 项缺料）
+              </el-button>
             </div>
             <el-table
               ref="purchaseTableRef"
@@ -300,6 +309,40 @@ const running = ref(false)
 const result = ref<any>(null)
 const activeTab = ref('purchase')
 
+// 一键生成全部采购单（按供应商分组自动创建）
+async function batchGeneratePO() {
+  const requirements = result.value?.purchaseRequirements
+  if (!requirements?.length) {
+    ElMessage.warning('没有缺料项')
+    return
+  }
+  // 过滤出有建议供应商的缺料项
+  const items = requirements
+    .filter((r: any) => r.suggestedSupplierId && r.shortage > 0)
+    .map((r: any) => ({
+      materialId: r.materialId,
+      quantity: r.suggestedOrderQty || r.shortage,
+      unitPrice: 0,
+      supplierId: r.suggestedSupplierId,
+      requiredDate: r.earliestNeedDate,
+    }))
+  if (!items.length) {
+    ElMessage.warning('缺料项缺少建议供应商，无法自动分组。请手动生成。')
+    return
+  }
+  batchGenerating.value = true
+  try {
+    const res = await purchaseOrderApi.generateFromMrp(items)
+    ElMessage.success(`已生成 ${res.data.generatedCount} 张采购订单`)
+    // 重新加载 MRP 结果
+    await runMrp()
+  } catch (error) {
+    ElMessage.error(errorMessage(error))
+  } finally {
+    batchGenerating.value = false
+  }
+}
+
 function errorMessage(error: any) {
   const msg = error?.response?.data?.message
   if (Array.isArray(msg)) return msg.join('; ')
@@ -341,6 +384,7 @@ const purchaseTableRef = ref<any>(null)
 const selectedRequirements = ref<any[]>([])
 const poVisible = ref(false)
 const creatingPo = ref(false)
+const batchGenerating = ref(false)
 const suppliers = ref<any[]>([])
 const poForm = ref({ supplierId: '', requiredDate: '', unitPrice: 0 })
 

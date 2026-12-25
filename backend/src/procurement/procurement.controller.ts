@@ -16,6 +16,12 @@ export class ProcurementController {
     return this.procurementService.createPurchaseOrder(dto, req.user.userId);
   }
 
+  @ApiOperation({ summary: 'MRP一键生成采购单（按供应商分组）' })
+  @Post('purchase-orders/generate-from-mrp')
+  async generateFromMrp(@Body() body: { items: any[] }, @Req() req: any) {
+    return this.procurementService.generateFromMrp(body.items, req.user.userId);
+  }
+
   @ApiOperation({ summary: '采购订单列表' })
   @Get('purchase-orders')
   async findPurchaseOrders(@Query('status') status?: string) {

@@ -300,6 +300,8 @@ export const purchaseOrderApi = {
     api.post('/procurement/purchase-order-items', data),
   /** 采购订单明细 CSV 导出 */
   exportCsv: () => api.get('/procurement/export/purchase-orders', { responseType: 'blob' }),
+  /** MRP 一键生成采购单 */
+  generateFromMrp: (items: any[]) => api.post('/procurement/purchase-orders/generate-from-mrp', { items }),
 }
 
 export const inventoryApi = {

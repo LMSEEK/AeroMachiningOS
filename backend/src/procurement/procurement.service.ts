@@ -9,6 +9,8 @@ import { SOURCE_TYPES, CERT_TYPES } from '../quality/coc.service';
 export interface CreatePurchaseOrderDto {
   supplierId: string;
   requiredDate?: string;
+  /** 采购类型：PRODUCTION量产/RND研发/TEMPORARY临时/EMERGENCY紧急 */
+  procurementType?: string;
   /** 航空采购：质量要求（IQC标准/检验特性/CoC要求） */
   qualityReq?: string;
   /** 航空采购：包装运输要求（防震/防潮/温度控制） */
@@ -23,6 +25,12 @@ export interface CreatePurchaseOrderDto {
   sourceType?: string;
   /** 来源引用：MRP运算ID/工单号 */
   sourceRef?: string;
+  /** 到货方式：SELF_PICKUP/EXPRESS/LOGISTICS/AIR */
+  shipMethod?: string;
+  /** 到货地址 */
+  shippingAddress?: string;
+  /** 附加要求/备注 */
+  remarks?: string;
 }
 
 export interface CreatePurchaseOrderItemDto {
@@ -72,8 +80,10 @@ export class ProcurementService {
     if (!supplier) {
       throw new NotFoundException('供应商不存在');
     }
-    if (supplier.status !== 'ACTIVE') {
-      throw new BadRequestException(`供应商 ${supplier.code} 已停用，不可创建采购订单`);
+    // 量产采购必须用已批准供应商；研发/临时/紧急允许 PENDING_APPROVAL/TEMPORARY
+    const procurementType = dto.procurementType || 'PRODUCTION';
+    if (procurementType === 'PRODUCTION' && supplier.status !== 'ACTIVE') {
+      throw new BadRequestException(`量产采购必须选择已批准供应商，当前供应商状态: ${supplier.status}`);
     }
 
     const poNo = await this.numberingService.generatePoNo();
@@ -84,6 +94,7 @@ export class ProcurementService {
         supplierId: dto.supplierId,
         requiredDate: dto.requiredDate ? new Date(dto.requiredDate) : null,
         status: 'CREATED',
+        procurementType,
         qualityReq: dto.qualityReq ?? null,
         packingReq: dto.packingReq ?? null,
         heatNoRequired: dto.heatNoRequired ?? true,
@@ -91,6 +102,10 @@ export class ProcurementService {
         currency: dto.currency ?? 'CNY',
         sourceType: dto.sourceType ?? 'MANUAL',
         sourceRef: dto.sourceRef ?? null,
+        orderDate: new Date(),
+        shipMethod: dto.shipMethod ?? null,
+        shippingAddress: dto.shippingAddress ?? null,
+        remarks: dto.remarks ?? null,
       },
     });
 
@@ -590,5 +605,62 @@ export class ProcurementService {
       .filter((lot) => lot.status === 'PENDING')
       .map((lot) => ({ lotNo: lot.lotNo, quantity: lot.quantity, iqcRecordId: lot.iqcRecordId }));
     return { ...purchaseOrderDetail, iqcLots };
+  }
+
+  /**
+   * MRP 一键生成采购单：按供应商分组缺料物料，每个供应商生成一张 PO
+   * 仅适用于量产采购（PRODUCTION），使用已批准供应商
+   */
+  async generateFromMrp(
+    items: { materialId: string; quantity: number; unitPrice?: number; supplierId: string; requiredDate?: string }[],
+    userId: string,
+  ) {
+    // 按供应商分组
+    const grouped: Record<string, typeof items> = {};
+    for (const item of items) {
+      if (!grouped[item.supplierId]) grouped[item.supplierId] = [];
+      grouped[item.supplierId].push(item);
+    }
+
+    const results = [];
+    for (const [supplierId, supplierItems] of Object.entries(grouped)) {
+      // 找到该组最早需求日
+      const earliestDate = supplierItems
+        .map((i) => i.requiredDate)
+        .filter(Boolean)
+        .sort()[0];
+
+      const po = await this.createPurchaseOrder(
+        {
+          supplierId,
+          requiredDate: earliestDate,
+          procurementType: 'PRODUCTION',
+          sourceType: 'MRP_SHORTAGE',
+          sourceRef: `MRP-${new Date().toISOString().slice(0, 10)}`,
+          currency: 'CNY',
+          heatNoRequired: true,
+        },
+        userId,
+      );
+
+      // 创建明细
+      for (const item of supplierItems) {
+        await this.addPurchaseOrderItem({
+          purchaseOrderId: po.id,
+          materialId: item.materialId,
+          quantity: item.quantity,
+          unitPrice: item.unitPrice || 0,
+        }, userId);
+      }
+
+      results.push({
+        poId: po.id,
+        poNo: po.poNo,
+        supplierId,
+        itemCount: supplierItems.length,
+      });
+    }
+
+    return { generatedCount: results.length, orders: results };
   }
 }

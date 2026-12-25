@@ -112,7 +112,8 @@ model Supplier {
   phone         String?
   email         String?
   address       String?
-  status        String               @default("ACTIVE")
+  status        String               @default("ACTIVE") // ACTIVE已批准/PENDING_APPROVAL待批准/TEMPORARY临时/BLACKLISTED黑名单
+  isTemporary   Boolean              @default(false)  // 是否临时供应商（研发采购）
   createdAt     DateTime             @default(now())
   updatedAt     DateTime             @updatedAt
 
@@ -979,6 +980,7 @@ model PurchaseOrder {
   requiredDate  DateTime?
   status        String        @default("PENDING")
   // 航空采购扩展字段
+  procurementType String      @default("PRODUCTION") // PRODUCTION量产/RND研发/TEMPORARY临时/EMERGENCY紧急
   qualityReq    String?       // 质量要求：IQC标准/检验特性/CoC要求
   packingReq    String?       // 包装运输要求：防震/防潮/温度控制
   heatNoRequired Boolean     @default(true)  // 是否要求炉批号/材质证明
@@ -986,6 +988,12 @@ model PurchaseOrder {
   currency      String        @default("CNY") // 币种
   sourceType    String?       // 来源：MRP缺料生成/手工创建
   sourceRef     String?       // 来源引用：MRP运算ID/工单号
+  // 交期与物流
+  orderDate     DateTime?     // 下单日期（自动=今天）
+  promisedDate  DateTime?     // 供应商承诺交期（回签后填）
+  shipMethod    String?       // 到货方式：SELF_PICKUP自提/EXPRESS快递/LOGISTICS物流/AIR空运
+  shippingAddress String?    // 到货地址
+  remarks       String?       // 附加要求/备注
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 
@@ -995,6 +1003,7 @@ model PurchaseOrder {
 
   @@index([supplierId])
   @@index([status])
+  @@index([procurementType])
 }
 
 model PurchaseOrderItem {
