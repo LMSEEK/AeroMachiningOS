@@ -17,11 +17,12 @@
         <el-table-column prop="type" label="类型" width="120" />
         <el-table-column prop="contactName" label="联系人" width="120" />
         <el-table-column prop="phone" label="联系电话" width="150" />
-        <el-table-column prop="status" label="状态" width="100">
+        <el-table-column prop="status" label="状态" width="120">
           <template #default="{ row }">
-            <el-tag :type="row.status === 'ACTIVE' ? 'success' : 'info'">
-              {{ row.status === 'ACTIVE' ? '启用' : '禁用' }}
+            <el-tag :type="supplierStatusTag(row.status)">
+              {{ supplierStatusLabel(row.status) }}
             </el-tag>
+            <el-tag v-if="row.isTemporary" size="small" type="warning" style="margin-left: 4px">临时</el-tag>
           </template>
         </el-table-column>
         <el-table-column label="操作" width="300" fixed="right">
@@ -65,9 +66,14 @@
         </el-form-item>
         <el-form-item label="状态">
           <el-select v-model="form.status">
-            <el-option label="启用" value="ACTIVE" />
+            <el-option label="启用（已批准）" value="ACTIVE" />
+            <el-option label="待批准" value="PENDING_APPROVAL" />
             <el-option label="禁用" value="INACTIVE" />
           </el-select>
+        </el-form-item>
+        <el-form-item label="临时供应商">
+          <el-switch v-model="form.isTemporary" />
+          <span class="muted" style="margin-left: 8px">研发/紧急采购可使用未批准供应商</span>
         </el-form-item>
       </el-form>
       <template #footer>
@@ -560,7 +566,21 @@ const form = reactive({
   email: '',
   address: '',
   status: 'ACTIVE',
+  isTemporary: false,
 })
+
+function supplierStatusLabel(status: string) {
+  if (status === 'ACTIVE') return '启用'
+  if (status === 'PENDING_APPROVAL') return '待批准'
+  if (status === 'INACTIVE') return '禁用'
+  return status || '-'
+}
+
+function supplierStatusTag(status: string) {
+  if (status === 'ACTIVE') return 'success'
+  if (status === 'PENDING_APPROVAL') return 'warning'
+  return 'info'
+}
 
 async function fetchData() {
   loading.value = true
@@ -587,6 +607,7 @@ function handleCreate() {
     email: '',
     address: '',
     status: 'ACTIVE',
+    isTemporary: false,
   })
   dialogVisible.value = true
 }
@@ -604,6 +625,7 @@ function handleEdit(row: Supplier) {
     email: row.email || '',
     address: row.address || '',
     status: row.status,
+    isTemporary: (row as any).isTemporary || false,
   })
   dialogVisible.value = true
 }
