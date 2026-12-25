@@ -164,14 +164,68 @@
           {{ explodeResult.rootProduct.code }} {{ explodeResult.rootProduct.name }} × {{ explodeResult.rootProduct.quantity }}，
           需求日 {{ explodeResult.rootProduct.needDate }}，建议开工日 {{ explodeResult.rootProduct.suggestedStartDate }}
         </div>
-        <el-table :data="explodeResult.materials" size="small">
-          <el-table-column prop="code" label="物料编码" width="130" />
-          <el-table-column prop="name" label="物料名称" min-width="140" />
-          <el-table-column prop="grossQty" label="毛需求" width="100" />
-          <el-table-column prop="onHand" label="现库存" width="90" />
-          <el-table-column prop="onOrder" label="在途" width="90" />
-          <el-table-column prop="earliestNeedDate" label="最早需求日" width="130" />
-        </el-table>
+
+        <el-tabs>
+          <el-tab-pane :label="`多级 BOM 展开树 (${explodeResult.explosionTree?.length || 0})`">
+            <el-table
+              :data="explodeResult.explosionTree"
+              size="small"
+              border
+              row-key="rowKey"
+              :tree-props="{ children: 'children' }"
+              default-expand-all
+            >
+              <el-table-column prop="code" label="编码" width="160">
+                <template #default="{ row }">
+                  <el-tag v-if="row.componentType === 'SUB_ASSEMBLY'" size="small" type="warning">{{ row.code }}</el-tag>
+                  <span v-else style="color: #606266">{{ row.code }}</span>
+                </template>
+              </el-table-column>
+              <el-table-column prop="name" label="名称" min-width="160" />
+              <el-table-column label="类型" width="100">
+                <template #default="{ row }">
+                  <el-tag size="small" :type="row.componentType === 'SUB_ASSEMBLY' ? 'warning' : 'info'">
+                    {{ row.componentType === 'SUB_ASSEMBLY' ? '子装配件' : '原材料' }}
+                  </el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column prop="bomQtyPer" label="单位用量" width="90" />
+              <el-table-column label="损耗率" width="80">
+                <template #default="{ row }">{{ ((row.scrapRate || 0) * 100).toFixed(1) }}%</template>
+              </el-table-column>
+              <el-table-column prop="grossQty" label="毛需求" width="90">
+                <template #default="{ row }">{{ row.grossQty }} {{ row.unit }}</template>
+              </el-table-column>
+              <el-table-column prop="parentProductCode" label="父件" width="130" />
+              <el-table-column prop="needDate" label="需求日" width="110" />
+              <el-table-column prop="actionDate" label="下单/开工日" width="110" />
+            </el-table>
+          </el-tab-pane>
+
+          <el-tab-pane :label="`物料采购建议 (${explodeResult.materials?.length || 0})`">
+            <el-table :data="explodeResult.materials" size="small" border>
+              <el-table-column prop="code" label="物料编码" width="130" />
+              <el-table-column prop="name" label="物料名称" min-width="150" />
+              <el-table-column prop="grossQty" label="毛需求" width="90" />
+              <el-table-column prop="onHand" label="现库存" width="80" />
+              <el-table-column prop="onOrder" label="在途" width="80" />
+              <el-table-column label="净需求" width="90">
+                <template #default="{ row }">
+                  <span :class="{ danger: calcNet(row) > 0, warning: calcNet(row) < 0 }">
+                    {{ calcNet(row) }}
+                  </span>
+                </template>
+              </el-table-column>
+              <el-table-column label="状态" width="90">
+                <template #default="{ row }">
+                  <el-tag v-if="calcNet(row) > 0" size="small" type="danger">缺料 {{ calcNet(row) }}</el-tag>
+                  <el-tag v-else size="small" type="success">充足</el-tag>
+                </template>
+              </el-table-column>
+              <el-table-column prop="earliestNeedDate" label="最早需求日" width="120" />
+            </el-table>
+          </el-tab-pane>
+        </el-tabs>
       </template>
     </el-card>
 
@@ -277,6 +331,11 @@ function urgencyLabel(urgency: string) {
   return ({ OVERDUE: '已逾期', URGENT: '紧急', NORMAL: '正常' } as any)[urgency] || urgency
 }
 
+// 净需求 = 毛需求 - 现库存 - 在途（正数表示缺料）
+function calcNet(row: any) {
+  return Math.max(0, Math.round((row.grossQty - row.onHand - row.onOrder) * 100) / 100)
+}
+
 // ── 采购订单生成 ──
 const purchaseTableRef = ref<any>(null)
 const selectedRequirements = ref<any[]>([])
@@ -368,7 +427,12 @@ async function submitExplode() {
       quantity: explodeForm.value.quantity,
       requiredDate: explodeForm.value.requiredDate || undefined,
     })
-    explodeResult.value = res.data
+    const data = res.data
+    // 把平铺 explosionTree 转成嵌套树（按 parentProductCode 分组）
+    if (data.explosionTree) {
+      data.explosionTree = buildBomTree(data.explosionTree)
+    }
+    explodeResult.value = data
     explodeVisible.value = false
     ElMessage.success('试算完成')
   } catch (error) {
@@ -376,6 +440,29 @@ async function submitExplode() {
   } finally {
     exploding.value = false
   }
+}
+
+// 把平铺的 BOM 节点数组转成嵌套树结构
+function buildBomTree(nodes: any[]) {
+  // 给每行加 rowKey
+  const enriched = nodes.map((n, i) => ({ ...n, rowKey: `${n.code}-${i}`, children: [] }))
+  // 按 parentProductCode 分组（父件 code -> 子件列表）
+  const childrenMap: Record<string, any[]> = {}
+  for (const node of enriched) {
+    const parentCode = node.parentProductCode
+    if (!childrenMap[parentCode]) childrenMap[parentCode] = []
+    childrenMap[parentCode].push(node)
+  }
+  // 找根节点（parentProductCode 等于 rootProductCode 的行，或没有父节点的）
+  const rootProductCode = nodes[0]?.rootProductCode || ''
+  for (const node of enriched) {
+    const children = childrenMap[node.code] || []
+    node.children = children
+    if (!children.length) delete node.children
+  }
+  // 根节点 = level=1 且 parentProductCode === rootProductCode
+  const roots = enriched.filter((n) => n.parentProductCode === rootProductCode)
+  return roots.length ? roots : enriched
 }
 
 onMounted(() => {
