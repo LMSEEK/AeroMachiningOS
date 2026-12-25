@@ -191,25 +191,25 @@
             style="margin-bottom: 12px"
           />
           <el-row :gutter="12" class="impact-stats">
-            <el-col :span="6">
+            <el-col :span="12">
               <el-card shadow="never" class="stat-card">
                 <div class="stat-value">{{ impactData.bom.length }}</div>
                 <div class="stat-label">BOM 物料项</div>
               </el-card>
             </el-col>
-            <el-col :span="6">
+            <el-col :span="12">
               <el-card shadow="never" class="stat-card">
                 <div class="stat-value">{{ impactData.openWorkOrders.length }}</div>
                 <div class="stat-label">在制工单</div>
               </el-card>
             </el-col>
-            <el-col :span="6">
+            <el-col :span="12" style="margin-top: 12px">
               <el-card shadow="never" class="stat-card">
                 <div class="stat-value">{{ impactData.pendingShipments.length }}</div>
                 <div class="stat-label">待发货单</div>
               </el-card>
             </el-col>
-            <el-col :span="6">
+            <el-col :span="12" style="margin-top: 12px">
               <el-card shadow="never" class="stat-card">
                 <div class="stat-value">{{ impactData.affectedCustomers.length }}</div>
                 <div class="stat-label">受影响客户</div>
@@ -844,6 +844,14 @@ onMounted(async () => {
 
 .stat-card {
   text-align: center;
+  min-height: 90px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.stat-card :deep(.el-card__body) {
+  width: 100%;
 }
 
 .stat-value {
