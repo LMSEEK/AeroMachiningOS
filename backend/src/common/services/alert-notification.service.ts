@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { MailService } from './mail.service';
 
-export type AlertKind = 'SLOW_REQUEST' | 'REQUEST_ERROR';
+export type AlertKind = 'SLOW_REQUEST' | 'REQUEST_ERROR' | 'MATERIAL_SHORTAGE';
 
 /**
  * 告警通知服务：将系统运行异常（慢请求 / 请求错误）推送到外部 Webhook

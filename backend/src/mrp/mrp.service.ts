@@ -1,6 +1,7 @@
 import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../common/services/audit.service';
+import { AlertNotificationService } from '../common/services/alert-notification.service';
 import { PRODUCTION_ORDER_OPEN_STATUSES } from '../common/constants/status.constants';
 
 // ─────────────────────────────────────────────
@@ -125,6 +126,7 @@ export class MrpService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly auditService: AuditService,
+    private readonly alertNotification: AlertNotificationService,
   ) {}
 
   // ─────────────────────────────────────────────
@@ -530,6 +532,25 @@ export class MrpService {
         totalShortageQty,
       },
     );
+
+    // ── 缺料自动告警（Webhook + 邮件双通道，未配置时 fail-open）──
+    if (totalShortages > 0) {
+      const topShortages = purchaseRequirements
+        .filter((p) => p.shortage > 0)
+        .slice(0, 5)
+        .map((p) => `${p.materialCode} ${p.materialName} 缺${p.shortage}${p.unit}`)
+        .join('；');
+      await this.alertNotification.notify(
+        'MATERIAL_SHORTAGE',
+        `MRP 运算发现 ${totalShortages} 种物料缺料，总缺料 ${totalShortageQty}`,
+        {
+          totalShortages,
+          totalShortageQty,
+          top5: topShortages,
+          runAt: asOf.toISOString(),
+        },
+      );
+    }
 
     return {
       runAt: asOf.toISOString(),

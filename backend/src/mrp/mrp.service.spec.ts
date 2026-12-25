@@ -3,7 +3,8 @@ import { MrpService } from './mrp.service';
 
 function makeService(prisma: any) {
   const auditService = { log: jest.fn().mockResolvedValue(undefined) };
-  const svc = new MrpService(prisma as any, auditService as any);
+  const alertNotification = { notify: jest.fn().mockResolvedValue(false) };
+  const svc = new MrpService(prisma as any, auditService as any, alertNotification as any);
   return { svc, auditService };
 }
 
