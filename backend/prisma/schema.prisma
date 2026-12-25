@@ -978,6 +978,14 @@ model PurchaseOrder {
   supplierId    String
   requiredDate  DateTime?
   status        String        @default("PENDING")
+  // 航空采购扩展字段
+  qualityReq    String?       // 质量要求：IQC标准/检验特性/CoC要求
+  packingReq    String?       // 包装运输要求：防震/防潮/温度控制
+  heatNoRequired Boolean     @default(true)  // 是否要求炉批号/材质证明
+  paymentTerms  String?       // 付款条件：NET30/NET60
+  currency      String        @default("CNY") // 币种
+  sourceType    String?       // 来源：MRP缺料生成/手工创建
+  sourceRef     String?       // 来源引用：MRP运算ID/工单号
   createdAt     DateTime      @default(now())
   updatedAt     DateTime      @updatedAt
 

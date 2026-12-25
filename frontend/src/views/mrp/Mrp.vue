@@ -379,6 +379,8 @@ async function submitPo() {
     const po = await purchaseOrderApi.create({
       supplierId: poForm.value.supplierId,
       requiredDate: poForm.value.requiredDate || undefined,
+      sourceType: 'MRP_SHORTAGE',
+      sourceRef: `MRP-${new Date().toISOString().slice(0, 10)}`,
     })
     for (const row of selectedRequirements.value) {
       await purchaseOrderApi.createItem({

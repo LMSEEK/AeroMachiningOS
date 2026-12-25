@@ -9,6 +9,20 @@ import { SOURCE_TYPES, CERT_TYPES } from '../quality/coc.service';
 export interface CreatePurchaseOrderDto {
   supplierId: string;
   requiredDate?: string;
+  /** 航空采购：质量要求（IQC标准/检验特性/CoC要求） */
+  qualityReq?: string;
+  /** 航空采购：包装运输要求（防震/防潮/温度控制） */
+  packingReq?: string;
+  /** 航空采购：是否要求炉批号/材质证明，默认 true */
+  heatNoRequired?: boolean;
+  /** 航空采购：付款条件（NET30/NET60） */
+  paymentTerms?: string;
+  /** 航空采购：币种，默认 CNY */
+  currency?: string;
+  /** 来源：MRP缺料生成 / 手工创建 */
+  sourceType?: string;
+  /** 来源引用：MRP运算ID/工单号 */
+  sourceRef?: string;
 }
 
 export interface CreatePurchaseOrderItemDto {
@@ -70,6 +84,13 @@ export class ProcurementService {
         supplierId: dto.supplierId,
         requiredDate: dto.requiredDate ? new Date(dto.requiredDate) : null,
         status: 'CREATED',
+        qualityReq: dto.qualityReq ?? null,
+        packingReq: dto.packingReq ?? null,
+        heatNoRequired: dto.heatNoRequired ?? true,
+        paymentTerms: dto.paymentTerms ?? null,
+        currency: dto.currency ?? 'CNY',
+        sourceType: dto.sourceType ?? 'MANUAL',
+        sourceRef: dto.sourceRef ?? null,
       },
     });
 

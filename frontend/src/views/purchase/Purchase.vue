@@ -28,6 +28,16 @@
         <el-table-column label="要求到货" width="120">
           <template #default="{ row }">{{ formatDate(row.requiredDate) }}</template>
         </el-table-column>
+        <el-table-column label="来源" width="110">
+          <template #default="{ row }">
+            <el-tag size="small" :type="row.sourceType === 'MRP_SHORTAGE' ? 'warning' : 'info'">
+              {{ row.sourceType === 'MRP_SHORTAGE' ? 'MRP缺料' : '手工创建' }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="币种" width="70">
+          <template #default="{ row }">{{ row.currency || 'CNY' }}</template>
+        </el-table-column>
         <el-table-column label="收货进度" width="180">
           <template #default="{ row }">
             <div class="progress-cell">
@@ -100,6 +110,55 @@
                 placeholder="选填"
                 style="width: 100%"
               />
+            </el-form-item>
+          </el-col>
+        </el-row>
+
+        <!-- 航空采购扩展字段 -->
+        <el-divider content-position="left">航空采购要求</el-divider>
+        <el-row :gutter="12">
+          <el-col :span="12">
+            <el-form-item label="质量要求">
+              <el-select v-model="createForm.qualityReq" clearable placeholder="IQC标准/检验特性/CoC要求" style="width: 100%">
+                <el-option label="常规 IQC 抽检" value="IQC_SAMPLING" />
+                <el-option label="全检 + 首件检验（FAI）" value="FULL_INSPECTION_FAI" />
+                <el-option label="材质证明（Mill Cert）" value="MILL_CERT" />
+                <el-option label="CoC + CoO 双证书" value="COC_COO" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="包装运输">
+              <el-select v-model="createForm.packingReq" clearable placeholder="防震/防潮/温度控制" style="width: 100%">
+                <el-option label="常规包装" value="STANDARD" />
+                <el-option label="防潮真空包装" value="VACUUM_SEAL" />
+                <el-option label="防震木箱 + 干燥剂" value="SHOCK_WOODEN" />
+                <el-option label="温控运输（15-25°C）" value="TEMP_CONTROLLED" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="8">
+            <el-form-item label="炉批号要求">
+              <el-switch v-model="createForm.heatNoRequired" active-text="要求" inactive-text="不要求" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="8">
+            <el-form-item label="付款条件">
+              <el-select v-model="createForm.paymentTerms" clearable style="width: 100%">
+                <el-option label="货到付款" value="NET_30" />
+                <el-option label="月结 30 天" value="NET_30" />
+                <el-option label="月结 60 天" value="NET_60" />
+                <el-option label="预付 30%" value="PREPAID_30" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="8">
+            <el-form-item label="币种">
+              <el-select v-model="createForm.currency" style="width: 100%">
+                <el-option label="人民币 CNY" value="CNY" />
+                <el-option label="美元 USD" value="USD" />
+                <el-option label="欧元 EUR" value="EUR" />
+              </el-select>
             </el-form-item>
           </el-col>
         </el-row>
@@ -294,10 +353,20 @@ const createVisible = ref(false)
 const createForm = reactive<{
   supplierId: string
   requiredDate: string
+  qualityReq: string
+  packingReq: string
+  heatNoRequired: boolean
+  paymentTerms: string
+  currency: string
   items: { materialId: string; quantity: number; unitPrice: number }[]
 }>({
   supplierId: '',
   requiredDate: '',
+  qualityReq: '',
+  packingReq: '',
+  heatNoRequired: true,
+  paymentTerms: '',
+  currency: 'CNY',
   items: [],
 })
 
@@ -394,6 +463,11 @@ async function loadOptions() {
 function openCreate() {
   createForm.supplierId = ''
   createForm.requiredDate = ''
+  createForm.qualityReq = ''
+  createForm.packingReq = ''
+  createForm.heatNoRequired = true
+  createForm.paymentTerms = ''
+  createForm.currency = 'CNY'
   createForm.items = [{ materialId: '', quantity: 1, unitPrice: 0 }]
   createVisible.value = true
   if (!suppliers.value.length || !materials.value.length) {
@@ -433,6 +507,12 @@ async function submitCreate() {
     const poRes = await purchaseOrderApi.create({
       supplierId: createForm.supplierId,
       requiredDate: createForm.requiredDate || undefined,
+      qualityReq: createForm.qualityReq || undefined,
+      packingReq: createForm.packingReq || undefined,
+      heatNoRequired: createForm.heatNoRequired,
+      paymentTerms: createForm.paymentTerms || undefined,
+      currency: createForm.currency,
+      sourceType: 'MANUAL',
     })
     for (const item of validItems) {
       await purchaseOrderApi.createItem({
