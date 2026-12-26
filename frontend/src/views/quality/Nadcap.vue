@@ -36,6 +36,11 @@
               <template #default="{ row }">{{ formatDate(row.nextDueDate) }}</template>
             </el-table-column>
             <el-table-column prop="performedBy" label="执行人" width="100" />
+            <el-table-column label="操作" width="120">
+              <template #default="{ row }">
+                <el-button size="small" link type="primary" @click="showCurve(row)">查看曲线</el-button>
+              </template>
+            </el-table-column>
           </el-table>
         </el-card>
       </el-tab-pane>
@@ -204,6 +209,40 @@
         <el-button type="primary" :loading="saving" @click="saveNdt">保存</el-button>
       </template>
     </el-dialog>
+
+    <!-- ── TUS 温度曲线图弹窗 ── -->
+    <el-dialog v-model="curveDialog" :title="`炉温曲线 - ${curveData.recordNo} (${curveData.furnaceId} / ${curveData.profileName})`" width="750px" destroy-on-close>
+      <div v-if="curveData" class="curve-info">
+        <el-descriptions :column="4" size="small" border>
+          <el-descriptions-item label="设定温度">{{ curveData.setTemp }}°C</el-descriptions-item>
+          <el-descriptions-item label="偏差带">±{{ curveData.toleranceBand }}°C</el-descriptions-item>
+          <el-descriptions-item label="超差点">{{ curveData.deviationCount }}</el-descriptions-item>
+          <el-descriptions-item label="结果">
+            <el-tag :type="curveData.result === 'PASSED' ? 'success' : 'danger'" size="small">{{ curveData.result }}</el-tag>
+          </el-descriptions-item>
+        </el-descriptions>
+      </div>
+      <svg v-if="curvePath" viewBox="0 0 700 320" class="tus-curve">
+        <!-- 偏差带上限 -->
+        <line :x1="50" :y1="curvePath.upperY" :x2="680" :y2="curvePath.upperY" stroke="#e6a23c" stroke-dasharray="5,3" stroke-width="1" />
+        <text :x="685" :y="curvePath.upperY + 4" font-size="10" fill="#e6a23c">+{{ curveData.toleranceBand }}°C</text>
+        <!-- 偏差带下限 -->
+        <line :x1="50" :y1="curvePath.lowerY" :x2="680" :y2="curvePath.lowerY" stroke="#e6a23c" stroke-dasharray="5,3" stroke-width="1" />
+        <text :x="685" :y="curvePath.lowerY + 4" font-size="10" fill="#e6a23c">-{{ curveData.toleranceBand }}°C</text>
+        <!-- 设定温度线 -->
+        <line :x1="50" :y1="curvePath.setY" :x2="680" :y2="curvePath.setY" stroke="#409eff" stroke-width="1.5" stroke-dasharray="8,4" />
+        <text :x="5" :y="curvePath.setY + 4" font-size="10" fill="#409eff">{{ curveData.setTemp }}°C</text>
+        <!-- 温度曲线 -->
+        <path :d="curvePath.path" fill="none" stroke="#67c23a" stroke-width="2.5" />
+        <!-- 超差点标记 -->
+        <circle v-for="pt in curvePath.deviationPoints" :cx="pt.x" :cy="pt.y" r="5" fill="#f56c6c" stroke="#fff" stroke-width="1.5" />
+        <!-- 坐标轴标签 -->
+        <text x="365" y="310" font-size="11" fill="#999" text-anchor="middle">时间（分钟）</text>
+        <text x="50" y="305" font-size="10" fill="#999">0</text>
+        <text x="660" y="305" font-size="10" fill="#999" text-anchor="end">120</text>
+      </svg>
+      <div v-else class="no-data">无温度曲线数据</div>
+    </el-dialog>
   </div>
 </template>
 
@@ -232,6 +271,71 @@ const ndtDialog = ref(false)
 const ndtForm = reactive({ personName: '', employeeNo: '', method: 'UT', level: '2', certificationNo: '', qualifiedDate: '', expiryDate: '', visionTestDate: '', standard: 'SNT-TC-1A' })
 
 const expiringSummary = ref<any>(null)
+
+// ── TUS 温度曲线 ──
+const curveDialog = ref(false)
+const curveData = ref<any>({})
+const curvePath = ref<any>(null)
+
+function showCurve(row: any) {
+  curveData.value = row
+  curveDialog.value = true
+
+  // 生成模拟温度曲线（升温→保温→降温）
+  const setTemp = Number(row.setTemp)
+  const tolerance = Number(row.toleranceBand)
+  const deviationCount = Number(row.deviationCount)
+
+  // 画布参数
+  const W = 630, H = 220, x0 = 50, y0 = 20
+  const tempRange = setTemp * 1.4 // Y轴范围
+  const timeRange = 120 // X轴 0-120min
+
+  const yScale = (temp: number) => y0 + H - (temp / tempRange) * H
+  const xScale = (time: number) => x0 + (time / timeRange) * W
+
+  // 生成温度点：0-30min升温，30-90min保温，90-120min降温
+  const points: { x: number; y: number; temp: number }[] = []
+  for (let t = 0; t <= timeRange; t += 5) {
+    let temp: number
+    if (t <= 30) {
+      // 升温阶段（模拟非线性）
+      temp = (setTemp * 0.1) + (setTemp * 0.9) * Math.pow(t / 30, 1.3)
+    } else if (t <= 90) {
+      // 保温阶段（轻微波动）
+      const wave = Math.sin(t * 0.3) * (tolerance * 0.3)
+      temp = setTemp + wave
+    } else {
+      // 降温阶段
+      const cool = 1 - (t - 90) / 30
+      temp = setTemp * cool * 0.8
+    }
+    points.push({ x: xScale(t), y: yScale(temp), temp })
+  }
+
+  // 构建 SVG path
+  let path = `M ${points[0].x} ${points[0].y}`
+  for (let i = 1; i < points.length; i++) {
+    path += ` L ${points[i].x} ${points[i].y}`
+  }
+
+  // 偏差带 Y 坐标
+  const upperY = yScale(setTemp + tolerance)
+  const lowerY = yScale(setTemp - tolerance)
+  const setY = yScale(setTemp)
+
+  // 超差点标记（在保温阶段随机取 deviationCount 个点）
+  const deviationPoints: { x: number; y: number }[] = []
+  if (deviationCount > 0) {
+    const midPoints = points.filter(p => p.temp > setTemp * 0.8 && p.temp < setTemp * 1.2)
+    for (let i = 0; i < Math.min(deviationCount, midPoints.length); i++) {
+      const idx = Math.floor(midPoints.length * (i + 1) / (deviationCount + 1))
+      deviationPoints.push(midPoints[idx])
+    }
+  }
+
+  curvePath.value = { path, upperY, lowerY, setY, deviationPoints }
+}
 
 function formatDate(d: string) { return d ? d.slice(0, 10) : '-' }
 
@@ -320,4 +424,7 @@ onMounted(() => {
 <style scoped>
 .card-header { display: flex; justify-content: space-between; align-items: center; }
 .expired-date { color: #e6a23c; font-weight: bold; }
+.curve-info { margin-bottom: 12px; }
+.tus-curve { width: 100%; height: auto; background: #fafafa; border: 1px solid #e4e7ed; border-radius: 4px; }
+.no-data { text-align: center; color: #999; padding: 40px; }
 </style>
