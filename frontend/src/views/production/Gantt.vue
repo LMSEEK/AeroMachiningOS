@@ -45,17 +45,28 @@
           v-for="eq in equipments"
           :key="eq.id"
           class="gantt-row"
+          :class="{ 'row-fault': eq.status === 'FAULT' }"
         >
           <div class="equipment-col">
-            <div class="eq-name">{{ eq.code }}</div>
+            <div class="eq-head">
+              <span class="eq-name">{{ eq.code }}</span>
+              <el-tag v-if="eq.status === 'FAULT'" type="danger" size="small" effect="dark">FAULT</el-tag>
+              <el-tag v-else type="success" size="small" effect="plain">正常</el-tag>
+            </div>
             <div class="eq-desc">{{ eq.name }}</div>
-            <el-tag v-if="eq.status === 'FAULT'" type="danger" size="small" style="margin-top: 4px">FAULT</el-tag>
-            <el-button v-if="eq.status !== 'FAULT'" size="small" type="danger" plain style="margin-top: 4px; font-size: 11px; padding: 2px 8px;" @click="triggerFault(eq)">
-              ⚠️ 设备故障
-            </el-button>
-            <el-button v-else size="small" type="success" plain style="margin-top: 4px; font-size: 11px; padding: 2px 8px;" @click="repairEquipment(eq)">
-              🔧 修复复产
-            </el-button>
+            <el-dropdown trigger="hover" class="eq-actions" @command="(cmd: string) => onEqCommand(cmd, eq)">
+              <span class="eq-more" title="设备操作">⋯</span>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item v-if="eq.status !== 'FAULT'" command="fault">
+                    ⚠️ 标记设备故障
+                  </el-dropdown-item>
+                  <el-dropdown-item v-else command="repair">
+                    🔧 修复复产
+                  </el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
           </div>
           <div class="timeline-col">
             <div class="timeline-background" :style="{ width: totalWidth + 'px' }">
@@ -315,6 +326,11 @@ async function doShift() {
   }
 }
 
+function onEqCommand(cmd: string, eq: any) {
+  if (cmd === 'fault') triggerFault(eq)
+  else if (cmd === 'repair') repairEquipment(eq)
+}
+
 async function triggerFault(eq: any) {
   try {
     await ElMessageBox.confirm(
@@ -479,9 +495,16 @@ onMounted(() => {
 .gantt-container { overflow-x: auto; }
 .gantt-header, .gantt-row { display: flex; border-bottom: 1px solid #e4e7ed; }
 .gantt-header { font-weight: bold; background: #f5f7fa; }
-.equipment-col { width: 120px; flex-shrink: 0; padding: 8px; border-right: 1px solid #e4e7ed; }
+.equipment-col { width: 140px; flex-shrink: 0; padding: 8px; border-right: 1px solid #e4e7ed; position: relative; }
+.eq-head { display: flex; align-items: center; gap: 6px; }
 .eq-name { font-weight: bold; font-size: 13px; }
-.eq-desc { font-size: 11px; color: #999; }
+.eq-desc { font-size: 11px; color: #999; margin-top: 2px; }
+.eq-actions { position: absolute; top: 6px; right: 6px; opacity: 0; transition: opacity 0.15s; }
+.equipment-col:hover .eq-actions { opacity: 1; }
+.eq-more { cursor: pointer; font-size: 16px; color: #909399; padding: 0 4px; line-height: 1; border-radius: 3px; }
+.eq-more:hover { background: #f0f0f0; color: #333; }
+.row-fault { background: #fef0f0; }
+.row-fault .equipment-col { background: #fde2e2; }
 .timeline-col { position: relative; min-height: 50px; }
 .timeline-cell { display: inline-block; text-align: center; font-size: 11px; color: #666; padding: 4px 0; border-right: 1px solid #ebeef5; }
 .timeline-background { position: relative; height: 100%; }
