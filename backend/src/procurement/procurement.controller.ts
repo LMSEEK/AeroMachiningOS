@@ -64,6 +64,12 @@ export class ProcurementController {
     return this.procurementService.approvePurchaseOrder(id, req.user.userId);
   }
 
+  @ApiOperation({ summary: '驳回采购订单（可修改后重新提交）' })
+  @Post('purchase-orders/:id/reject')
+  async rejectPurchaseOrder(@Param('id') id: string, @Body() body: { reason?: string }, @Req() req: any) {
+    return this.procurementService.rejectPurchaseOrder(id, req.user.userId, body?.reason);
+  }
+
   @ApiOperation({ summary: '采购订单收货' })
   @Post('purchase-orders/:id/receive')
   async receivePurchaseOrder(@Param('id') id: string, @Body() body: { items: ReceivePurchaseOrderItemDto[] }, @Req() req: any) {

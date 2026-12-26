@@ -38,6 +38,11 @@
         <el-table-column label="币种" width="70">
           <template #default="{ row }">{{ row.currency || 'CNY' }}</template>
         </el-table-column>
+        <el-table-column label="金额（分级）" width="170">
+          <template #default="{ row }">
+            <span style="font-size: 12px;">{{ orderTotalText(row) }}</span>
+          </template>
+        </el-table-column>
         <el-table-column label="收货进度" width="180">
           <template #default="{ row }">
             <div class="progress-cell">
@@ -50,11 +55,11 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="250" fixed="right">
+        <el-table-column label="操作" width="300" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" @click="openDetail(row)">明细</el-button>
             <el-button
-              v-if="row.status === 'CREATED'"
+              v-if="row.status === 'CREATED' || row.status === 'REJECTED'"
               link
               type="warning"
               @click="submitOrder(row)"
@@ -62,12 +67,20 @@
               提交
             </el-button>
             <el-button
-              v-if="row.status === 'SUBMITTED'"
+              v-if="row.status === 'SUBMITTED' || row.status === 'HIGH_VALUE_PENDING'"
               link
-              type="warning"
+              type="success"
               @click="approveOrder(row)"
             >
               审批
+            </el-button>
+            <el-button
+              v-if="row.status === 'SUBMITTED' || row.status === 'HIGH_VALUE_PENDING'"
+              link
+              type="danger"
+              @click="rejectOrder(row)"
+            >
+              驳回
             </el-button>
             <el-button
               v-if="canReceive(row)"
@@ -370,7 +383,7 @@
 
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { materialApi, purchaseOrderApi, supplierApi } from '../../api'
 import type { Material, PurchaseOrder, Supplier } from '../../types'
 
@@ -481,8 +494,10 @@ const receiveOrderId = ref('')
 
 const STATUS_LABELS: Record<string, string> = {
   CREATED: '已创建',
-  SUBMITTED: '已提交',
+  SUBMITTED: '待主管审批',
+  HIGH_VALUE_PENDING: '待总经理审批',
   APPROVED: '已审批',
+  REJECTED: '已驳回',
   PARTIALLY_RECEIVED: '部分收货',
   RECEIVED: '已收货',
   CLOSED: '已关闭',
@@ -496,8 +511,12 @@ function statusType(status: string) {
   switch (status) {
     case 'SUBMITTED':
       return 'warning'
+    case 'HIGH_VALUE_PENDING':
+      return 'danger'
     case 'APPROVED':
       return 'primary'
+    case 'REJECTED':
+      return 'info'
     case 'PARTIALLY_RECEIVED':
       return 'info'
     case 'RECEIVED':
@@ -507,6 +526,17 @@ function statusType(status: string) {
     default:
       return ''
   }
+}
+
+function orderTotal(row: PurchaseOrder): number {
+  return (row.items || []).reduce((sum, i) => sum + Number(i.quantity) * Number(i.unitPrice), 0)
+}
+
+function orderTotalText(row: PurchaseOrder): string {
+  const total = orderTotal(row)
+  if (total <= 0) return '-'
+  const level = total < 5000 ? '免审' : total < 50000 ? '主管' : '总经理'
+  return `¥${total.toLocaleString()}（${level}）`
 }
 
 function formatDate(value?: string) {
@@ -738,11 +768,37 @@ async function submitReceive() {
 
 async function submitOrder(order: PurchaseOrder) {
   try {
-    await purchaseOrderApi.submit(order.id)
-    ElMessage.success('采购订单已提交')
+    const res = await purchaseOrderApi.submit(order.id)
+    const data = res.data
+    const levelText = data.approvalLevel === 'AUTO_APPROVED'
+      ? '小额免审（< ¥5,000），已自动通过'
+      : data.approvalLevel === 'SUPERVISOR'
+        ? '中等金额（¥5,000 ~ ¥50,000），待主管审批'
+        : '大额（≥ ¥50,000），待总经理审批'
+    ElMessageBox.alert(
+      `采购单 ${order.poNo}\n总金额：¥${Number(data.totalAmount).toLocaleString()}\n\n审批路由：${levelText}`,
+      '提交成功',
+      { type: data.approvalLevel === 'AUTO_APPROVED' ? 'success' : 'info', confirmButtonText: '知道了' }
+    )
     await fetchData()
   } catch (error: any) {
     ElMessage.error(error.response?.data?.message || '提交失败')
+  }
+}
+
+async function rejectOrder(order: PurchaseOrder) {
+  try {
+    const { value: reason } = await ElMessageBox.prompt(
+      `请输入驳回原因（可选）`,
+      `驳回采购单 ${order.poNo}`,
+      { confirmButtonText: '确认驳回', cancelButtonText: '取消', inputPlaceholder: '驳回原因...' }
+    )
+    await purchaseOrderApi.reject(order.id, reason || undefined)
+    ElMessage.success('已驳回，可修改后重新提交')
+    await fetchData()
+  } catch (error: any) {
+    if (error === 'cancel') return
+    ElMessage.error(error?.response?.data?.message || '驳回失败')
   }
 }
 

@@ -212,15 +212,57 @@ export class ProcurementService {
     return updated;
   }
 
+  /** 审批金额阈值（元）：低于 LOW 自动通过；LOW~HIGH 主管审批；高于 HIGH 总经理审批 */
+  static readonly APPROVAL_LOW_THRESHOLD = 5000;
+  static readonly APPROVAL_HIGH_THRESHOLD = 50000;
+
+  /** 计算采购单总金额（Σ 数量×单价，未税） */
+  private async calcPurchaseOrderTotal(id: string): Promise<number> {
+    const items = await this.prisma.purchaseOrderItem.findMany({
+      where: { purchaseOrderId: id },
+      select: { quantity: true, unitPrice: true },
+    });
+    return Number(
+      items.reduce((sum, i) => sum + Number(i.quantity) * Number(i.unitPrice), 0).toFixed(2),
+    );
+  }
+
+  /**
+   * 提交采购订单：按金额分级路由
+   * - total < 5,000：自动 APPROVED（小额免审）
+   * - 5,000 ≤ total < 50,000：SUBMITTED（待主管审批）
+   * - total ≥ 50,000：HIGH_VALUE_PENDING（待总经理审批）
+   */
   async submitPurchaseOrder(id: string, userId: string) {
     const purchaseOrder = await this.prisma.purchaseOrder.findUnique({ where: { id } });
     if (!purchaseOrder) {
       throw new NotFoundException('采购订单不存在');
     }
+    if (!['CREATED', 'REJECTED'].includes(purchaseOrder.status)) {
+      throw new BadRequestException(`当前状态 ${purchaseOrder.status} 不可提交`);
+    }
+
+    const totalAmount = await this.calcPurchaseOrderTotal(id);
+    if (totalAmount <= 0) {
+      throw new BadRequestException('采购订单无有效金额，请先添加明细');
+    }
+
+    let nextStatus: string;
+    let approvalLevel: string;
+    if (totalAmount < ProcurementService.APPROVAL_LOW_THRESHOLD) {
+      nextStatus = 'APPROVED';
+      approvalLevel = 'AUTO_APPROVED';
+    } else if (totalAmount < ProcurementService.APPROVAL_HIGH_THRESHOLD) {
+      nextStatus = 'SUBMITTED';
+      approvalLevel = 'SUPERVISOR';
+    } else {
+      nextStatus = 'HIGH_VALUE_PENDING';
+      approvalLevel = 'GENERAL_MANAGER';
+    }
 
     await this.prisma.purchaseOrder.update({
       where: { id },
-      data: { status: 'SUBMITTED' },
+      data: { status: nextStatus },
     });
 
     await this.auditService.log(
@@ -228,8 +270,36 @@ export class ProcurementService {
       'SUBMIT_PURCHASE_ORDER',
       'PurchaseOrder',
       id,
+      { status: purchaseOrder.status, totalAmount },
+      { status: nextStatus, approvalLevel, totalAmount },
+    );
+
+    const detail = await this.findPurchaseOrder(id);
+    return { ...detail, totalAmount, approvalLevel };
+  }
+
+  /** 驳回采购订单：SUBMITTED / HIGH_VALUE_PENDING → REJECTED，可修改后重新提交 */
+  async rejectPurchaseOrder(id: string, userId: string, reason?: string) {
+    const purchaseOrder = await this.prisma.purchaseOrder.findUnique({ where: { id } });
+    if (!purchaseOrder) {
+      throw new NotFoundException('采购订单不存在');
+    }
+    if (!['SUBMITTED', 'HIGH_VALUE_PENDING'].includes(purchaseOrder.status)) {
+      throw new BadRequestException(`当前状态 ${purchaseOrder.status} 不可驳回`);
+    }
+
+    await this.prisma.purchaseOrder.update({
+      where: { id },
+      data: { status: 'REJECTED' },
+    });
+
+    await this.auditService.log(
+      userId,
+      'REJECT_PURCHASE_ORDER',
+      'PurchaseOrder',
+      id,
       { status: purchaseOrder.status },
-      { status: 'SUBMITTED' },
+      { status: 'REJECTED', reason: reason || null },
     );
 
     return this.findPurchaseOrder(id);
@@ -244,8 +314,8 @@ export class ProcurementService {
     if (!purchaseOrder) {
       throw new NotFoundException('采购订单不存在');
     }
-    if (purchaseOrder.status !== 'SUBMITTED') {
-      throw new BadRequestException('仅已提交的采购订单可以审批');
+    if (!['SUBMITTED', 'HIGH_VALUE_PENDING'].includes(purchaseOrder.status)) {
+      throw new BadRequestException(`当前状态 ${purchaseOrder.status} 不可审批`);
     }
     if (purchaseOrder.items.length === 0) {
       throw new BadRequestException('采购订单没有明细，不可审批');

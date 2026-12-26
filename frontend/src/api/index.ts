@@ -297,6 +297,7 @@ export const purchaseOrderApi = {
   update: (id: string, data: any) => api.patch(`/procurement/purchase-orders/${id}`, data),
   submit: (id: string) => api.post(`/procurement/purchase-orders/${id}/submit`),
   approve: (id: string) => api.post(`/procurement/purchase-orders/${id}/approve`),
+  reject: (id: string, reason?: string) => api.post(`/procurement/purchase-orders/${id}/reject`, { reason }),
   receive: (id: string, items: any[]) => api.post(`/procurement/purchase-orders/${id}/receive`, { items }),
   createItem: (data: { purchaseOrderId: string; materialId: string; quantity: number; unitPrice: number }) =>
     api.post('/procurement/purchase-order-items', data),
