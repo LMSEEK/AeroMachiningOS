@@ -22,6 +22,7 @@ import { GaugesModule } from './gauges/gauges.module';
 import { WorkCentersModule } from './work-centers/work-centers.module';
 import { StorageModule } from './storage/storage.module';
 import { CompanyModule } from './company/company.module';
+import { SchedulingModule } from './scheduling/scheduling.module';
 
 @Module({
   imports: [
@@ -48,6 +49,7 @@ import { CompanyModule } from './company/company.module';
     WorkCentersModule,
     StorageModule,
     CompanyModule,
+    SchedulingModule,
   ],
 })
 export class AppModule {}

@@ -58,6 +58,7 @@
             <span>生产</span>
           </template>
           <el-menu-item index="/production">生产订单</el-menu-item>
+          <el-menu-item index="/gantt">排程甘特图</el-menu-item>
           <el-menu-item index="/quality">质量管理</el-menu-item>
           <el-menu-item index="/nadcap">NADCAP过程记录</el-menu-item>
         </el-sub-menu>

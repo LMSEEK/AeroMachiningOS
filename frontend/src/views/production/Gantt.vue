@@ -1,0 +1,233 @@
+<template>
+  <div class="gantt-page">
+    <el-card>
+      <template #header>
+        <div class="card-header">
+          <span>生产排程甘特图</span>
+          <div>
+            <el-date-picker
+              v-model="dateRange"
+              type="daterange"
+              range-separator="至"
+              start-placeholder="开始日期"
+              end-placeholder="结束日期"
+              size="small"
+              @change="loadData"
+            />
+            <el-button type="primary" size="small" @click="loadData" style="margin-left: 8px">刷新</el-button>
+          </div>
+        </div>
+      </template>
+
+      <div v-if="bars.length === 0" class="no-data">
+        <el-empty description="当前时间段无排程工单" />
+      </div>
+
+      <div v-else class="gantt-container">
+        <!-- 时间轴表头 -->
+        <div class="gantt-header">
+          <div class="equipment-col">设备</div>
+          <div class="timeline-col">
+            <div
+              v-for="day in days"
+              :key="day.date"
+              class="timeline-cell"
+              :style="{ width: dayWidth + 'px' }"
+            >
+              {{ day.label }}
+            </div>
+          </div>
+        </div>
+
+        <!-- 设备行 -->
+        <div
+          v-for="eq in equipments"
+          :key="eq.id"
+          class="gantt-row"
+        >
+          <div class="equipment-col">
+            <div class="eq-name">{{ eq.code }}</div>
+            <div class="eq-desc">{{ eq.name }}</div>
+          </div>
+          <div class="timeline-col">
+            <div class="timeline-background" :style="{ width: totalWidth + 'px' }">
+              <div
+                v-for="day in days"
+                :key="day.date"
+                class="timeline-grid"
+                :style="{ left: getDayLeft(day.date) + 'px', width: dayWidth + 'px' }"
+              />
+            </div>
+            <!-- 工单条 -->
+            <div
+              v-for="bar in getBarsForEquipment(eq.id)"
+              :key="bar.id"
+              class="gantt-bar"
+              :class="statusClass(bar.status)"
+              :style="barStyle(bar)"
+              @click="showBarDetail(bar)"
+            >
+              {{ bar.productCode }} × {{ bar.quantity }}
+            </div>
+          </div>
+        </div>
+      </div>
+    </el-card>
+
+    <!-- 工单详情弹窗 -->
+    <el-dialog v-model="barDialog" title="工单详情" width="500px">
+      <el-descriptions v-if="selectedBar" :column="1" border>
+        <el-descriptions-item label="工单号">{{ selectedBar.workOrderNo }}</el-descriptions-item>
+        <el-descriptions-item label="产品">{{ selectedBar.productCode }} - {{ selectedBar.productName }}</el-descriptions-item>
+        <el-descriptions-item label="设备">{{ selectedBar.equipmentCode }}</el-descriptions-item>
+        <el-descriptions-item label="数量">{{ selectedBar.quantity }}</el-descriptions-item>
+        <el-descriptions-item label="排程时间">{{ formatTime(selectedBar.start) }} ~ {{ formatTime(selectedBar.end) }}</el-descriptions-item>
+        <el-descriptions-item label="状态">
+          <el-tag :type="statusTagType(selectedBar.status)" size="small">{{ selectedBar.status }}</el-tag>
+        </el-descriptions-item>
+      </el-descriptions>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { ref, computed, onMounted } from 'vue'
+import api from '../../api'
+
+const dateRange = ref<[Date, Date] | null>(null)
+const equipments = ref<any[]>([])
+const bars = ref<any[]>([])
+const barDialog = ref(false)
+const selectedBar = ref<any>(null)
+
+const dayWidth = 60
+
+// 生成时间轴天数
+const days = computed(() => {
+  if (!dateRange.value) return []
+  const [start, end] = dateRange.value
+  const result = []
+  const cur = new Date(start)
+  while (cur <= end) {
+    result.push({
+      date: cur.toISOString().slice(0, 10),
+      label: `${cur.getMonth() + 1}/${cur.getDate()}`,
+    })
+    cur.setDate(cur.getDate() + 1)
+  }
+  return result
+})
+
+const totalWidth = computed(() => days.value.length * dayWidth)
+
+function getDayLeft(date: string): number {
+  const idx = days.value.findIndex(d => d.date === date)
+  return idx >= 0 ? idx * dayWidth : 0
+}
+
+function getBarsForEquipment(eqId: string): any[] {
+  return bars.value.filter(b => b.equipmentId === eqId)
+}
+
+function barStyle(bar: any) {
+  const start = new Date(bar.start)
+  const end = new Date(bar.end)
+  const startTime = start.toISOString().slice(0, 10)
+  const left = getDayLeft(startTime)
+  const width = Math.max((Math.floor((end.getTime() - start.getTime()) / 86400000) + 1) * dayWidth, dayWidth)
+  return {
+    left: left + 'px',
+    width: width + 'px',
+    top: '8px',
+  }
+}
+
+function statusClass(status: string): string {
+  const map: Record<string, string> = {
+    CREATED: 'bar-created',
+    IN_PROGRESS: 'bar-progress',
+    COMPLETED: 'bar-completed',
+    DELAYED: 'bar-delayed',
+  }
+  return map[status] || 'bar-created'
+}
+
+function statusTagType(status: string): string {
+  const map: Record<string, string> = {
+    CREATED: 'info',
+    IN_PROGRESS: 'warning',
+    COMPLETED: 'success',
+    DELAYED: 'danger',
+  }
+  return map[status] || 'info'
+}
+
+function showBarDetail(bar: any) {
+  selectedBar.value = bar
+  barDialog.value = true
+}
+
+function formatTime(d: string): string {
+  return d ? new Date(d).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '-'
+}
+
+async function loadData() {
+  if (!dateRange.value) return
+  const [start, end] = dateRange.value
+  try {
+    const resp = await api.get('/scheduling/gantt', {
+      params: {
+        startDate: start.toISOString().slice(0, 10),
+        endDate: end.toISOString().slice(0, 10),
+      },
+    })
+    equipments.value = resp.data.equipments || []
+    bars.value = resp.data.bars || []
+  } catch (e) {
+    // 后端未启动时静默
+  }
+}
+
+onMounted(() => {
+  // 默认显示未来7天
+  const today = new Date()
+  const nextWeek = new Date(Date.now() + 7 * 24 * 3600 * 1000)
+  dateRange.value = [today, nextWeek]
+  loadData()
+})
+</script>
+
+<style scoped>
+.gantt-page { padding: 0; }
+.card-header { display: flex; justify-content: space-between; align-items: center; }
+.no-data { padding: 40px; }
+.gantt-container { overflow-x: auto; }
+.gantt-header, .gantt-row { display: flex; border-bottom: 1px solid #e4e7ed; }
+.gantt-header { font-weight: bold; background: #f5f7fa; }
+.equipment-col { width: 120px; flex-shrink: 0; padding: 8px; border-right: 1px solid #e4e7ed; }
+.eq-name { font-weight: bold; font-size: 13px; }
+.eq-desc { font-size: 11px; color: #999; }
+.timeline-col { position: relative; min-height: 50px; }
+.timeline-cell { display: inline-block; text-align: center; font-size: 11px; color: #666; padding: 4px 0; border-right: 1px solid #ebeef5; }
+.timeline-background { position: relative; height: 100%; }
+.timeline-grid { position: absolute; top: 0; bottom: 0; border-right: 1px solid #f0f0f0; }
+.gantt-bar {
+  position: absolute;
+  height: 34px;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  font-size: 11px;
+  color: #fff;
+  cursor: pointer;
+  overflow: hidden;
+  white-space: nowrap;
+  transition: opacity 0.2s;
+}
+.gantt-bar:hover { opacity: 0.85; }
+.bar-created { background: #909399; }
+.bar-progress { background: #e6a23c; }
+.bar-completed { background: #67c23a; }
+.bar-delayed { background: #f56c6c; }
+</style>

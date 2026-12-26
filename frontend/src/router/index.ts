@@ -110,6 +110,11 @@ const routes = [
         component: () => import('../views/production/Production.vue'),
       },
       {
+        path: 'gantt',
+        name: 'Gantt',
+        component: () => import('../views/production/Gantt.vue'),
+      },
+      {
         path: 'quality',
         name: 'Quality',
         component: () => import('../views/quality/Quality.vue'),
