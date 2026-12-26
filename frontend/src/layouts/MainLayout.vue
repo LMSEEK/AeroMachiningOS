@@ -17,7 +17,7 @@
           <span>首页</span>
         </el-menu-item>
 
-        <el-sub-menu index="master-data">
+        <el-sub-menu v-if="showMasterData" index="master-data">
           <template #title>
             <el-icon><FolderOpened /></el-icon>
             <span>主数据</span>
@@ -32,7 +32,7 @@
           <el-menu-item index="/master-data/employees">员工管理</el-menu-item>
         </el-sub-menu>
 
-        <el-sub-menu index="sales">
+        <el-sub-menu v-if="showSales" index="sales">
           <template #title>
             <el-icon><Sell /></el-icon>
             <span>销售</span>
@@ -42,7 +42,7 @@
           <el-menu-item index="/sales-orders">销售订单</el-menu-item>
         </el-sub-menu>
 
-        <el-sub-menu index="engineering">
+        <el-sub-menu v-if="showEngineering" index="engineering">
           <template #title>
             <el-icon><Document /></el-icon>
             <span>工程技术</span>
@@ -52,7 +52,7 @@
           <el-menu-item index="/engineering/ecn">工程变更 ECN</el-menu-item>
         </el-sub-menu>
 
-        <el-sub-menu index="production">
+        <el-sub-menu v-if="showProduction" index="production">
           <template #title>
             <el-icon><Setting /></el-icon>
             <span>生产</span>
@@ -62,7 +62,7 @@
           <el-menu-item index="/nadcap">NADCAP过程记录</el-menu-item>
         </el-sub-menu>
 
-        <el-sub-menu index="supply">
+        <el-sub-menu v-if="showSupply" index="supply">
           <template #title>
             <el-icon><Shop /></el-icon>
             <span>供应链</span>
@@ -73,7 +73,7 @@
           <el-menu-item index="/outsourcing">外协管理</el-menu-item>
         </el-sub-menu>
 
-        <el-sub-menu index="logistics">
+        <el-sub-menu v-if="showLogistics" index="logistics">
           <template #title>
             <el-icon><Van /></el-icon>
             <span>物流</span>
@@ -81,12 +81,12 @@
           <el-menu-item index="/shipments">发货管理</el-menu-item>
         </el-sub-menu>
 
-        <el-menu-item index="/finance">
+        <el-menu-item v-if="showFinance" index="/finance">
           <el-icon><Money /></el-icon>
           <span>财务</span>
         </el-menu-item>
 
-        <el-sub-menu index="system">
+        <el-sub-menu v-if="showSystem" index="system">
           <template #title>
             <el-icon><Setting /></el-icon>
             <span>系统管理</span>
@@ -145,6 +145,34 @@ const userStore = useUserStore()
 const activeMenu = computed(() => route.path)
 const isAdmin = computed(() => userStore.userInfo?.roleCode === 'ADMIN'
   || userStore.userInfo?.roles?.some((ur: any) => ur.role?.code === 'ADMIN'))
+
+// 角色权限过滤
+const userPermissions = computed(() => {
+  const info: any = userStore.userInfo
+  if (isAdmin.value) return ['*'] // admin 全权限
+  const perms = new Set<string>()
+  info?.permissions?.forEach((p: any) => perms.add(p.code || p))
+  info?.roles?.forEach((ur: any) => {
+    ur.role?.permissions?.forEach((rp: any) => perms.add(rp.permission?.code))
+  })
+  return [...perms]
+})
+
+function hasPerm(perm: string): boolean {
+  if (isAdmin.value) return true
+  if (userPermissions.value.includes('*')) return true
+  return userPermissions.value.includes(perm)
+}
+
+// 菜单分组可见性
+const showMasterData = computed(() => hasPerm('CUSTOMER_VIEW') || hasPerm('MATERIAL_VIEW') || hasPerm('EQUIPMENT_VIEW') || hasPerm('SUPPLIER_VIEW') || hasPerm('PRODUCT_VIEW'))
+const showSales = computed(() => hasPerm('RFQ_VIEW') || hasPerm('QUOTE_VIEW') || hasPerm('SALES_ORDER_VIEW'))
+const showEngineering = computed(() => hasPerm('PRODUCT_VIEW'))
+const showProduction = computed(() => hasPerm('PRODUCTION_VIEW') || hasPerm('QUALITY_VIEW'))
+const showSupply = computed(() => hasPerm('PURCHASE_VIEW') || hasPerm('INVENTORY_VIEW') || hasPerm('OUTSOURCING_VIEW'))
+const showLogistics = computed(() => hasPerm('SHIPMENT_VIEW'))
+const showFinance = computed(() => hasPerm('INVOICE_VIEW'))
+const showSystem = computed(() => isAdmin.value)
 
 onMounted(() => {
   const info: any = userStore.userInfo
