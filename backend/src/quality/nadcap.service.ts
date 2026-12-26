@@ -8,8 +8,11 @@ export class NadcapService {
   ) {}
 
   // ── 炉温均匀性 TUS ──
-  async listTus(params: { furnaceId?: string; result?: string; page?: number; pageSize?: number }) {
-    const { furnaceId, result, page = 1, pageSize = 20 } = params;
+  async listTus(params: any) {
+    const furnaceId = params.furnaceId;
+    const result = params.result;
+    const page = parseInt(params.page) || 1;
+    const pageSize = parseInt(params.pageSize) || 20;
     const where: any = {};
     if (furnaceId) where.furnaceId = furnaceId;
     if (result) where.result = result;
@@ -58,8 +61,11 @@ export class NadcapService {
   }
 
   // ── 槽液分析 ──
-  async listTank(params: { tankId?: string; result?: string; page?: number; pageSize?: number }) {
-    const { tankId, result, page = 1, pageSize = 20 } = params;
+  async listTank(params: any) {
+    const tankId = params.tankId;
+    const result = params.result;
+    const page = parseInt(params.page) || 1;
+    const pageSize = parseInt(params.pageSize) || 20;
     const where: any = {};
     if (tankId) where.tankId = tankId;
     if (result) where.result = result;
@@ -106,8 +112,11 @@ export class NadcapService {
   }
 
   // ── NDT 人员资格 ──
-  async listNdt(params: { method?: string; result?: string; page?: number; pageSize?: number }) {
-    const { method, result, page = 1, pageSize = 20 } = params;
+  async listNdt(params: any) {
+    const method = params.method;
+    const result = params.result;
+    const page = parseInt(params.page) || 1;
+    const pageSize = parseInt(params.pageSize) || 20;
     const where: any = {};
     if (method) where.method = method;
     if (result) where.result = result;
