@@ -1,4 +1,4 @@
-import { Controller, Get, Put, Param, Body, Query, HttpException, HttpStatus } from '@nestjs/common';
+import { Controller, Get, Put, Post, Param, Body, Query, HttpException, HttpStatus } from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -111,5 +111,64 @@ export class SchedulingController {
       select: { id: true, workOrderNo: true, scheduledStart: true, scheduledEnd: true, equipmentId: true },
     })
     return { success: true, data: updated }
+  }
+
+  @Post('work-orders/:id/shift')
+  @ApiOperation({ summary: '工单延期：本工单推迟 N 天，同设备后续工单自动顺延' })
+  async shiftWorkOrder(
+    @Param('id') id: string,
+    @Body() body: { delayDays: number },
+  ) {
+    const delayDays = body.delayDays || 1
+    const wo = await this.prisma.workOrder.findUnique({
+      where: { id },
+      select: { id: true, workOrderNo: true, scheduledStart: true, scheduledEnd: true, equipmentId: true },
+    })
+    if (!wo?.scheduledStart || !wo?.scheduledEnd) {
+      throw new HttpException('该工单无排程时间', HttpStatus.BAD_REQUEST)
+    }
+
+    // 1. 推迟本工单
+    const newStart = new Date(wo.scheduledStart)
+    newStart.setDate(newStart.getDate() + delayDays)
+    const newEnd = new Date(wo.scheduledEnd)
+    newEnd.setDate(newEnd.getDate() + delayDays)
+    await this.prisma.workOrder.update({
+      where: { id },
+      data: { scheduledStart: newStart, scheduledEnd: newEnd },
+    })
+
+    // 2. 找同设备、排在该工单之后的所有工单（按 scheduledStart 排序）
+    const followers = await this.prisma.workOrder.findMany({
+      where: {
+        id: { not: id },
+        equipmentId: wo.equipmentId || undefined,
+        scheduledStart: { not: null, gte: wo.scheduledStart },
+        scheduledEnd: { not: null },
+      },
+      orderBy: { scheduledStart: 'asc' },
+      select: { id: true, workOrderNo: true, scheduledStart: true, scheduledEnd: true },
+    })
+
+    // 3. 后续工单全部顺延 delayDays
+    const shifted: any[] = []
+    for (const f of followers) {
+      const fs = new Date(f.scheduledStart!)
+      fs.setDate(fs.getDate() + delayDays)
+      const fe = new Date(f.scheduledEnd!)
+      fe.setDate(fe.getDate() + delayDays)
+      await this.prisma.workOrder.update({
+        where: { id: f.id },
+        data: { scheduledStart: fs, scheduledEnd: fe },
+      })
+      shifted.push({ workOrderNo: f.workOrderNo, newStart: fs, newEnd: fe })
+    }
+
+    return {
+      success: true,
+      shifted: { workOrderNo: wo.workOrderNo, newStart, newEnd },
+      followers: shifted,
+      followerCount: shifted.length,
+    }
   }
 }

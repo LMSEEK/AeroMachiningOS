@@ -87,6 +87,16 @@
           <el-tag :type="statusTagType(selectedBar.status)" size="small">{{ selectedBar.status }}</el-tag>
         </el-descriptions-item>
       </el-descriptions>
+      <div style="margin-top: 16px; padding: 12px; background: #fdf6ec; border-radius: 4px;">
+        <div style="font-size: 13px; color: #E6A23C; margin-bottom: 8px;">📅 延期并顺延后续工单</div>
+        <div style="display: flex; gap: 8px; align-items: center;">
+          <span style="font-size: 13px;">推迟</span>
+          <el-input-number v-model="shiftDays" :min="1" :max="30" size="small" style="width: 80px" />
+          <span style="font-size: 13px;">天</span>
+          <el-button type="warning" size="small" @click="doShift" :loading="shifting">执行顺延</el-button>
+        </div>
+        <div style="font-size: 12px; color: #909399; margin-top: 6px;">本工单推迟 N 天，同设备后续所有工单自动顺延相同天数</div>
+      </div>
     </el-dialog>
   </div>
 </template>
@@ -101,6 +111,8 @@ const equipments = ref<any[]>([])
 const bars = ref<any[]>([])
 const barDialog = ref(false)
 const selectedBar = ref<any>(null)
+const shiftDays = ref(1)
+const shifting = ref(false)
 
 const dayWidth = 60
 
@@ -221,6 +233,28 @@ function showBarDetail(bar: any) {
 
 function formatTime(d: string): string {
   return d ? new Date(d).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '-'
+}
+
+async function doShift() {
+  if (!selectedBar.value) return
+  shifting.value = true
+  try {
+    const resp = await api.post(`/scheduling/work-orders/${selectedBar.value.id}/shift`, {
+      delayDays: shiftDays.value,
+    })
+    const data = resp.data
+    ElMessageBox.alert(
+      `✅ 顺延完成\n\n本工单：${data.shifted.workOrderNo} → ${new Date(data.shifted.newStart).toLocaleDateString()}\n后续顺延：${data.followerCount} 个工单\n\n${data.followers.map((f: any) => `  · ${f.workOrderNo} → ${new Date(f.newStart).toLocaleDateString()}`).join('\n')}`,
+      '排程顺延',
+      { type: 'success', confirmButtonText: '知道了' }
+    )
+    barDialog.value = false
+    loadData()
+  } catch {
+    ElMessage.error('顺延失败')
+  } finally {
+    shifting.value = false
+  }
 }
 
 async function loadData() {
