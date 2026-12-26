@@ -14,6 +14,7 @@
               size="small"
               @change="loadData"
             />
+            <el-button type="success" size="small" @click="openScheduleDialog" style="margin-left: 8px">＋ 新建排期</el-button>
             <el-button type="primary" size="small" @click="loadData" style="margin-left: 8px">刷新</el-button>
           </div>
         </div>
@@ -48,8 +49,12 @@
           <div class="equipment-col">
             <div class="eq-name">{{ eq.code }}</div>
             <div class="eq-desc">{{ eq.name }}</div>
-            <el-button size="small" type="danger" plain style="margin-top: 4px; font-size: 11px; padding: 2px 8px;" @click="triggerFault(eq)">
+            <el-tag v-if="eq.status === 'FAULT'" type="danger" size="small" style="margin-top: 4px">FAULT</el-tag>
+            <el-button v-if="eq.status !== 'FAULT'" size="small" type="danger" plain style="margin-top: 4px; font-size: 11px; padding: 2px 8px;" @click="triggerFault(eq)">
               ⚠️ 设备故障
+            </el-button>
+            <el-button v-else size="small" type="success" plain style="margin-top: 4px; font-size: 11px; padding: 2px 8px;" @click="repairEquipment(eq)">
+              🔧 修复复产
             </el-button>
           </div>
           <div class="timeline-col">
@@ -101,6 +106,46 @@
         <div style="font-size: 12px; color: #909399; margin-top: 6px;">本工单推迟 N 天，同设备后续所有工单自动顺延相同天数</div>
       </div>
     </el-dialog>
+
+    <!-- 新建排期弹窗 -->
+    <el-dialog v-model="scheduleDialog" title="新建生产排期" width="520px">
+      <el-form label-width="80px">
+        <el-form-item label="工单">
+          <el-select v-model="newSchedule.workOrderId" placeholder="选择待排程工单" filterable style="width: 100%">
+            <el-option
+              v-for="wo in unscheduledWorkOrders"
+              :key="wo.id"
+              :label="`${wo.workOrderNo}（${wo.product?.code || ''} × ${wo.quantity}）`"
+              :value="wo.id"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="设备">
+          <el-select v-model="newSchedule.equipmentId" placeholder="选择设备" style="width: 100%">
+            <el-option
+              v-for="eq in equipments.filter(e => e.status !== 'FAULT')"
+              :key="eq.id"
+              :label="`${eq.code} ${eq.name}`"
+              :value="eq.id"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="起止时间">
+          <el-date-picker
+            v-model="newSchedule.range"
+            type="datetimerange"
+            range-separator="至"
+            start-placeholder="开始时间"
+            end-placeholder="结束时间"
+            style="width: 100%"
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="scheduleDialog = false">取消</el-button>
+        <el-button type="primary" @click="submitSchedule" :loading="submitting">保存排期</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -116,6 +161,16 @@ const barDialog = ref(false)
 const selectedBar = ref<any>(null)
 const shiftDays = ref(1)
 const shifting = ref(false)
+
+// 新建排期
+const scheduleDialog = ref(false)
+const submitting = ref(false)
+const unscheduledWorkOrders = ref<any[]>([])
+const newSchedule = ref<{ workOrderId: string; equipmentId: string; range: [Date, Date] | null }>({
+  workOrderId: '',
+  equipmentId: '',
+  range: null,
+})
 
 const dayWidth = 60
 
@@ -293,6 +348,70 @@ async function triggerFault(eq: any) {
     loadData()
   } catch (e: any) {
     ElMessage.error(e?.response?.data?.message || '设备故障处理失败')
+  }
+}
+
+async function repairEquipment(eq: any) {
+  try {
+    await ElMessageBox.confirm(
+      `确认将设备「${eq.code} ${eq.name}」修复为正常状态？`,
+      '设备修复',
+      { type: 'success', confirmButtonText: '确认修复', cancelButtonText: '取消' }
+    )
+  } catch {
+    return
+  }
+  try {
+    await api.post(`/scheduling/equipment/${eq.id}/repair`)
+    ElMessage.success(`设备 ${eq.code} 已恢复为 ACTIVE`)
+    loadData()
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.message || '修复失败')
+  }
+}
+
+async function openScheduleDialog() {
+  // 拉取未排程的工单（CREATED/DISPATCHED 且无排程时间）
+  try {
+    const resp = await api.get('/production/work-orders', {
+      params: { status: 'CREATED' },
+    })
+    const list = Array.isArray(resp.data) ? resp.data : (resp.data?.items || resp.data?.data || [])
+    unscheduledWorkOrders.value = list.filter(
+      (wo: any) => !wo.scheduledStart && !wo.equipmentId
+    )
+  } catch {
+    unscheduledWorkOrders.value = []
+  }
+  newSchedule.value = { workOrderId: '', equipmentId: '', range: null }
+  scheduleDialog.value = true
+}
+
+async function submitSchedule() {
+  if (!newSchedule.value.workOrderId) {
+    ElMessage.warning('请选择工单')
+    return
+  }
+  if (!newSchedule.value.equipmentId) {
+    ElMessage.warning('请选择设备')
+    return
+  }
+  if (!newSchedule.value.range || newSchedule.value.range.length !== 2) {
+    ElMessage.warning('请选择起止时间')
+    return
+  }
+  submitting.value = true
+  try {
+    const [start, end] = newSchedule.value.range
+    await saveSchedule(
+      newSchedule.value.workOrderId,
+      start.toISOString(),
+      end.toISOString(),
+      newSchedule.value.equipmentId
+    )
+    scheduleDialog.value = false
+  } finally {
+    submitting.value = false
   }
 }
 

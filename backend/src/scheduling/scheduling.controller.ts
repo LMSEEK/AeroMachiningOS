@@ -29,10 +29,9 @@ export class SchedulingController {
       orderBy: { scheduledStart: 'asc' },
     });
 
-    // 查询所有设备（作为甘特图行）
+    // 查询所有设备（作为甘特图行，含 FAULT 以便前端显示"修复"入口）
     const equipments = await this.prisma.equipment.findMany({
-      where: { status: 'ACTIVE' },
-      select: { id: true, code: true, name: true },
+      select: { id: true, code: true, name: true, status: true },
       orderBy: { code: 'asc' },
     });
 
@@ -51,7 +50,7 @@ export class SchedulingController {
     }));
 
     return {
-      equipments: equipments.map(e => ({ id: e.id, code: e.code, name: e.name })),
+      equipments: equipments.map(e => ({ id: e.id, code: e.code, name: e.name, status: e.status })),
       bars,
       startDate: start.toISOString(),
       endDate: end.toISOString(),
@@ -230,6 +229,29 @@ export class SchedulingController {
       cancelled,
       pausedCount: paused.length,
       paused,
+    }
+  }
+
+  @Post('equipment/:id/repair')
+  @ApiOperation({ summary: '设备修复复产：FAULT 设备恢复为 ACTIVE' })
+  async equipmentRepair(@Param('id') id: string) {
+    const eq = await this.prisma.equipment.findUnique({
+      where: { id },
+      select: { id: true, code: true, name: true, status: true },
+    })
+    if (!eq) throw new HttpException('设备不存在', HttpStatus.NOT_FOUND)
+    if (eq.status !== 'FAULT') {
+      throw new HttpException(`设备当前状态为 ${eq.status}，无需修复`, HttpStatus.BAD_REQUEST)
+    }
+
+    await this.prisma.equipment.update({
+      where: { id },
+      data: { status: 'ACTIVE' },
+    })
+
+    return {
+      success: true,
+      equipment: { code: eq.code, name: eq.name, oldStatus: 'FAULT', newStatus: 'ACTIVE' },
     }
   }
 }
