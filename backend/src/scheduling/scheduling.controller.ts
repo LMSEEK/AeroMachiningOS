@@ -171,4 +171,65 @@ export class SchedulingController {
       followerCount: shifted.length,
     }
   }
+
+  @Post('equipment/:id/fault')
+  @ApiOperation({ summary: '设备故障停机：该设备上所有未开始工单自动取消' })
+  async equipmentFault(
+    @Param('id') id: string,
+    @Body() body: { reason?: string },
+  ) {
+    const eq = await this.prisma.equipment.findUnique({
+      where: { id },
+      select: { id: true, code: true, name: true, status: true },
+    })
+    if (!eq) throw new HttpException('设备不存在', HttpStatus.NOT_FOUND)
+
+    // 设备状态改为 FAULT
+    await this.prisma.equipment.update({
+      where: { id },
+      data: { status: 'FAULT' },
+    })
+
+    // 取消该设备上未开始的工单（CREATED / DISPATCHED，未 RUNNING/COMPLETED）
+    const cancelable = await this.prisma.workOrder.findMany({
+      where: {
+        equipmentId: id,
+        status: { in: ['CREATED', 'DISPATCHED'] },
+        scheduledStart: { not: null },
+      },
+      select: { id: true, workOrderNo: true, status: true },
+    })
+
+    const cancelled: any[] = []
+    for (const w of cancelable) {
+      await this.prisma.workOrder.update({
+        where: { id: w.id },
+        data: { status: 'CANCELLED', scheduledStart: null, scheduledEnd: null },
+      })
+      cancelled.push({ workOrderNo: w.workOrderNo, reason: body.reason || '设备故障停机' })
+    }
+
+    // RUNNING 工单改为 PAUSED
+    const running = await this.prisma.workOrder.findMany({
+      where: { equipmentId: id, status: 'RUNNING' },
+      select: { id: true, workOrderNo: true },
+    })
+    const paused: any[] = []
+    for (const w of running) {
+      await this.prisma.workOrder.update({
+        where: { id: w.id },
+        data: { status: 'PAUSED' },
+      })
+      paused.push({ workOrderNo: w.workOrderNo })
+    }
+
+    return {
+      success: true,
+      equipment: { code: eq.code, name: eq.name, oldStatus: eq.status, newStatus: 'FAULT' },
+      cancelledCount: cancelled.length,
+      cancelled,
+      pausedCount: paused.length,
+      paused,
+    }
+  }
 }

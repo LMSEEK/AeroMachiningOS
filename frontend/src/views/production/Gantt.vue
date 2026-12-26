@@ -48,6 +48,9 @@
           <div class="equipment-col">
             <div class="eq-name">{{ eq.code }}</div>
             <div class="eq-desc">{{ eq.name }}</div>
+            <el-button size="small" type="danger" plain style="margin-top: 4px; font-size: 11px; padding: 2px 8px;" @click="triggerFault(eq)">
+              ⚠️ 设备故障
+            </el-button>
           </div>
           <div class="timeline-col">
             <div class="timeline-background" :style="{ width: totalWidth + 'px' }">
@@ -254,6 +257,42 @@ async function doShift() {
     ElMessage.error('顺延失败')
   } finally {
     shifting.value = false
+  }
+}
+
+async function triggerFault(eq: any) {
+  try {
+    await ElMessageBox.confirm(
+      `确认将设备「${eq.code} ${eq.name}」标记为故障停机？\n\n该设备上所有未开始的工单将自动取消，进行中的工单将暂停。`,
+      '设备故障确认',
+      { type: 'warning', confirmButtonText: '确认故障', cancelButtonText: '取消' }
+    )
+  } catch {
+    return // 用户取消
+  }
+  try {
+    const resp = await api.post(`/scheduling/equipment/${eq.id}/fault`, {
+      reason: '设备故障停机',
+    })
+    const data = resp.data
+    const lines: string[] = []
+    lines.push(`设备：${data.equipment.code} ${data.equipment.name}（${data.equipment.oldStatus} → FAULT）`)
+    lines.push(``)
+    if (data.cancelledCount > 0) {
+      lines.push(`已取消 ${data.cancelledCount} 个工单：`)
+      lines.push(...data.cancelled.map((c: any) => `  · ${c.workOrderNo}`))
+    } else {
+      lines.push('无待取消的未开始工单')
+    }
+    if (data.pausedCount > 0) {
+      lines.push(``)
+      lines.push(`已暂停 ${data.pausedCount} 个进行中工单：`)
+      lines.push(...data.paused.map((p: any) => `  · ${p.workOrderNo}`))
+    }
+    ElMessageBox.alert(lines.join('\n'), '设备故障处理完成', { type: 'warning', confirmButtonText: '知道了' })
+    loadData()
+  } catch (e: any) {
+    ElMessage.error(e?.response?.data?.message || '设备故障处理失败')
   }
 }
 
