@@ -66,7 +66,13 @@
             <el-icon><Stamp /></el-icon>
             <span>质量</span>
           </template>
-          <el-menu-item index="/quality">质量管理</el-menu-item>
+          <el-menu-item index="/quality?tab=inspections">检验记录</el-menu-item>
+          <el-menu-item index="/quality?tab=spc">SPC 过程能力</el-menu-item>
+          <el-menu-item index="/quality?tab=ncr">不合格品 NCR</el-menu-item>
+          <el-menu-item index="/quality?tab=fai">首件检验 FAI</el-menu-item>
+          <el-menu-item index="/quality?tab=iqc">来料检验 IQC</el-menu-item>
+          <el-menu-item index="/quality?tab=trace">批次追溯</el-menu-item>
+          <el-menu-item index="/quality?tab=coc">合格证明/假冒件</el-menu-item>
           <el-menu-item index="/nadcap">NADCAP过程记录</el-menu-item>
         </el-sub-menu>
 
@@ -208,6 +214,7 @@ const currentRoute = computed(() => {
     SalesOrders: '销售订单',
     Production: '生产订单',
     Quality: '质量管理',
+    Gantt: '排程甘特图',
     Mrp: 'MRP 物料需求',
     Inventory: '库存管理',
     Purchase: '采购管理',

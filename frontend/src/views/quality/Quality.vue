@@ -1594,6 +1594,7 @@
 
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
 import {
@@ -1609,7 +1610,10 @@ import {
   inventoryApi,
 } from '../../api'
 
-const activeTab = ref('inspections')
+const route = useRoute()
+const validTabs = ['inspections','spc','ncr','fai','iqc','trace','coc']
+const tabFromQuery = route.query.tab as string
+const activeTab = ref(validTabs.includes(tabFromQuery) ? tabFromQuery : 'inspections')
 const loading = ref(false)
 const ncrLoading = ref(false)
 const submitting = ref(false)
