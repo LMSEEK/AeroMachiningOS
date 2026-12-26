@@ -48,4 +48,42 @@ export class AuditController {
       skip: skip ? parseInt(skip, 10) : undefined,
     });
   }
+
+  @ApiOperation({ summary: '导出审计日志为 CSV' })
+  @Get('logs/export')
+  async exportLogs(
+    @Res({ passthrough: true }) res: any,
+    @Query('targetType') targetType?: string,
+    @Query('action') action?: string,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+  ) {
+    const logs = await this.auditService.getLogs({
+      targetType,
+      action,
+      limit: 10000,
+    });
+
+    // CSV 表头
+    const header = '时间,用户,操作,目标类型,目标ID,IP地址,签名人,签名时间\n';
+    const rows = logs.items.map((log: any) => {
+      const escape = (v: any) => `"${String(v || '').replace(/"/g, '""')}"`;
+      return [
+        escape(log.createdAt),
+        escape(log.user?.username),
+        escape(log.action),
+        escape(log.targetType),
+        escape(log.targetId),
+        escape(log.ipAddress),
+        escape(log.signedBy),
+        escape(log.signedAt),
+      ].join(',');
+    }).join('\n');
+
+    const csv = '\uFEFF' + header + rows; // BOM for Excel UTF-8
+    const filename = `audit-logs-${new Date().toISOString().slice(0, 10)}.csv`;
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    return csv;
+  }
 }

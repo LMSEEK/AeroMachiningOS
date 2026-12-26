@@ -8,6 +8,7 @@
             <span class="subtitle">操作历史追溯 · 数据变更核验</span>
           </div>
           <div class="header-actions">
+            <el-button type="success" :loading="csvExporting" @click="exportCsv">导出 CSV</el-button>
             <el-button type="primary" :loading="exporting" @click="exportPackage">导出审核证据包</el-button>
             <el-button @click="fetchData" :loading="loading">刷新</el-button>
           </div>
@@ -76,6 +77,7 @@ import { auditApi } from '../../api'
 
 const loading = ref(false)
 const exporting = ref(false)
+const csvExporting = ref(false)
 const items = ref<any[]>([])
 const total = ref(0)
 const page = ref(1)
@@ -142,6 +144,30 @@ async function exportPackage() {
     ElMessage.error(error.response?.data?.message || '审核证据包导出失败')
   } finally {
     exporting.value = false
+  }
+}
+
+async function exportCsv() {
+  csvExporting.value = true
+  try {
+    const params: any = {}
+    if (filterTargetType.value) params.targetType = filterTargetType.value
+    if (filterAction.value) params.action = filterAction.value
+    const res = await auditApi.exportLogsCsv(params)
+    const blob = new Blob([res.data], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `audit-logs-${new Date().toISOString().slice(0, 10)}.csv`
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
+    ElMessage.success('CSV 已导出')
+  } catch (error: any) {
+    ElMessage.error(error.response?.data?.message || 'CSV 导出失败')
+  } finally {
+    csvExporting.value = false
   }
 }
 

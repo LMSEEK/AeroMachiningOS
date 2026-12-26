@@ -112,6 +112,8 @@ export const auditApi = {
   getLogs: (params?: any) => api.get('/audit/logs', { params }),
   /** 一键导出审核证据包（自包含 HTML 报告） */
   exportEvidencePackage: () => api.get('/audit/evidence-package', { responseType: 'blob' }),
+  /** 导出审计日志 CSV */
+  exportLogsCsv: (params?: any) => api.get('/audit/logs/export', { params, responseType: 'blob' }),
 }
 
 export const retentionApi = {
