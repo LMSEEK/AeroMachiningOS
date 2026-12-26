@@ -58,13 +58,14 @@
                 :style="{ left: getDayLeft(day.date) + 'px', width: dayWidth + 'px' }"
               />
             </div>
-            <!-- 工单条 -->
+            <!-- 工单条（可拖拽） -->
             <div
               v-for="bar in getBarsForEquipment(eq.id)"
               :key="bar.id"
               class="gantt-bar"
-              :class="statusClass(bar.status)"
+              :class="[statusClass(bar.status), { dragging: dragState.barId === bar.id }]"
               :style="barStyle(bar)"
+              @mousedown.prevent="startDrag($event, bar)"
               @click="showBarDetail(bar)"
             >
               {{ bar.productCode }} × {{ bar.quantity }}
@@ -91,8 +92,9 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import api from '../../api'
+import { ElMessage } from 'element-plus'
 
 const dateRange = ref<[Date, Date] | null>(null)
 const equipments = ref<any[]>([])
@@ -101,6 +103,56 @@ const barDialog = ref(false)
 const selectedBar = ref<any>(null)
 
 const dayWidth = 60
+
+// ── 拖拽状态 ──
+const dragState = ref({
+  barId: null as string | null,
+  startX: 0,
+  dragging: false,
+})
+
+function startDrag(e: MouseEvent, bar: any) {
+  dragState.value = {
+    barId: bar.id,
+    startX: e.clientX,
+    dragging: false,
+  }
+  document.addEventListener('mousemove', onDrag)
+  document.addEventListener('mouseup', endDrag)
+}
+
+function onDrag(e: MouseEvent) {
+  if (!dragState.value.barId) return
+  const dx = e.clientX - dragState.value.startX
+  if (Math.abs(dx) > 3) dragState.value.dragging = true
+}
+
+function endDrag(e: MouseEvent) {
+  document.removeEventListener('mousemove', onDrag)
+  document.removeEventListener('mouseup', endDrag)
+  if (!dragState.value.barId) return
+
+  const wasDragging = dragState.value.dragging
+  const barId = dragState.value.barId
+  const startX = dragState.value.startX
+  dragState.value.barId = null
+  dragState.value.dragging = false
+
+  if (!wasDragging) return
+
+  const deltaDays = Math.round((e.clientX - startX) / dayWidth)
+  if (deltaDays === 0) return
+
+  const bar = bars.value.find(b => b.id === barId)
+  if (!bar) return
+
+  const newStart = new Date(bar.start)
+  const newEnd = new Date(bar.end)
+  newStart.setDate(newStart.getDate() + deltaDays)
+  newEnd.setDate(newEnd.getDate() + deltaDays)
+
+  saveSchedule(bar.id, newStart.toISOString(), newEnd.toISOString(), bar.equipmentId)
+}
 
 // 生成时间轴天数
 const days = computed(() => {
@@ -188,6 +240,25 @@ async function loadData() {
   }
 }
 
+async function saveSchedule(id: string, start: string, end: string, equipmentId?: string) {
+  try {
+    await api.put(`/scheduling/work-orders/${id}/schedule`, {
+      scheduledStart: start,
+      scheduledEnd: end,
+      equipmentId,
+    })
+    ElMessage.success('排程已更新')
+    loadData()
+  } catch (e) {
+    ElMessage.error('排程更新失败')
+  }
+}
+
+onUnmounted(() => {
+  document.removeEventListener('mousemove', onDrag)
+  document.removeEventListener('mouseup', endDrag)
+})
+
 onMounted(() => {
   // 默认显示未来7天
   const today = new Date()
@@ -220,12 +291,14 @@ onMounted(() => {
   padding: 0 8px;
   font-size: 11px;
   color: #fff;
-  cursor: pointer;
+  cursor: grab;
   overflow: hidden;
   white-space: nowrap;
   transition: opacity 0.2s;
+  user-select: none;
 }
-.gantt-bar:hover { opacity: 0.85; }
+.gantt-bar:active { cursor: grabbing; }
+.gantt-bar.dragging { opacity: 0.7; box-shadow: 0 2px 8px rgba(0,0,0,0.3); }
 .bar-created { background: #909399; }
 .bar-progress { background: #e6a23c; }
 .bar-completed { background: #67c23a; }

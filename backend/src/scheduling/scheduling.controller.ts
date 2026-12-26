@@ -1,4 +1,4 @@
-import { Controller, Get, Query } from '@nestjs/common';
+import { Controller, Get, Put, Param, Body, Query } from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -56,5 +56,23 @@ export class SchedulingController {
       startDate: start.toISOString(),
       endDate: end.toISOString(),
     };
+  }
+
+  @Put('work-orders/:id/schedule')
+  @ApiOperation({ summary: '更新工单排程时间（甘特图拖拽）' })
+  async updateSchedule(
+    @Param('id') id: string,
+    @Body() body: { scheduledStart: string; scheduledEnd: string; equipmentId?: string },
+  ) {
+    const updated = await this.prisma.workOrder.update({
+      where: { id },
+      data: {
+        scheduledStart: new Date(body.scheduledStart),
+        scheduledEnd: new Date(body.scheduledEnd),
+        equipmentId: body.equipmentId || undefined,
+      },
+      select: { id: true, workOrderNo: true, scheduledStart: true, scheduledEnd: true, equipmentId: true },
+    });
+    return { success: true, data: updated };
   }
 }
