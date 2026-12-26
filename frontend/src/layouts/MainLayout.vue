@@ -59,6 +59,7 @@
           </template>
           <el-menu-item index="/production">生产订单</el-menu-item>
           <el-menu-item index="/quality">质量管理</el-menu-item>
+          <el-menu-item index="/nadcap">NADCAP过程记录</el-menu-item>
         </el-sub-menu>
 
         <el-sub-menu index="supply">

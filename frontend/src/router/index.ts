@@ -115,6 +115,11 @@ const routes = [
         component: () => import('../views/quality/Quality.vue'),
       },
       {
+        path: 'nadcap',
+        name: 'Nadcap',
+        component: () => import('../views/quality/Nadcap.vue'),
+      },
+      {
         path: 'mrp',
         name: 'Mrp',
         component: () => import('../views/mrp/Mrp.vue'),

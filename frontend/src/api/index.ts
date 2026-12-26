@@ -357,6 +357,20 @@ export const qualityApi = {
     api.post(`/quality/nonconformances/${id}/close`, { remarks, password }),
 }
 
+export const nadcapApi = {
+  // 炉温均匀性 TUS
+  listTus: (params?: any) => api.get('/nadcap/tus', { params }),
+  createTus: (data: any) => api.post('/nadcap/tus', data),
+  // 槽液分析
+  listTank: (params?: any) => api.get('/nadcap/tank', { params }),
+  createTank: (data: any) => api.post('/nadcap/tank', data),
+  // NDT 人员资格
+  listNdt: (params?: any) => api.get('/nadcap/ndt', { params }),
+  createNdt: (data: any) => api.post('/nadcap/ndt', data),
+  // 到期预警
+  getExpiring: (daysAhead?: number) => api.get('/nadcap/expiring', { params: { daysAhead } }),
+}
+
 export const faiApi = {
   findAll: (params?: any) => api.get('/quality/fai', { params }),
   findOne: (id: string) => api.get(`/quality/fai/${id}`),

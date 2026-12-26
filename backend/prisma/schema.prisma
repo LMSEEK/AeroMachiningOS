@@ -172,6 +172,77 @@ model ProcessRequalification {
   @@index([approvalId, performedAt])
 }
 
+/// 炉温均匀性测试记录（TUS，NADCAP AC7101/2）
+model FurnaceTusRecord {
+  id              String   @id @default(uuid())
+  recordNo        String   @unique
+  furnaceId       String   // 炉台编号（如 BF-01）
+  profileName     String   // 热处理工艺曲线（如 TC4-SOLUTION）
+  setTemp         Decimal  // 设定温度 °C
+  toleranceBand   Decimal  @default(10) // 允许偏差带 ±°C（默认 ±10）
+  /// 热电偶数量与布置（JSON: [{pos:"#1",loc:"中心"},...]）
+  thermocouples   Json?
+  /// 各点温度读数（JSON: [{time:0, readings:{t1:25,t2:26,...}}, ...]）
+  temperatureLog  Json?
+  /// 结果：PASSED / FAILED
+  result          String   @default("PASSED")
+  /// 超出偏差带的点数（超限则 FAILED）
+  deviationCount  Int      @default(0)
+  testDate        DateTime
+  nextDueDate     DateTime? // 下次 TUS 到期（通常 12 个月）
+  performedBy     String?
+  certificateNo   String?
+  remarks         String?
+  createdAt       DateTime @default(now())
+
+  @@index([furnaceId, testDate])
+  @@index([result, nextDueDate])
+}
+
+/// 槽液分析记录（化学处理，NADCAP AC7108）
+model TankSolutionRecord {
+  id              String   @id @default(uuid())
+  recordNo        String   @unique
+  tankId          String   // 槽体编号（如 DEOX-02）
+  solutionType    String   // 溶液类型（如 阳极化/除油/酸洗）
+  /// 分析项（JSON: [{param:"NaOH", standard:"40-60 g/L", measured:45, result:"PASS"}, ...]）
+  analysisItems   Json
+  /// 补加记录（JSON: [{chemical:"NaOH", qty:2, unit:"L"}, ...]）
+  additions       Json?
+  analysisDate    DateTime
+  nextDueDate     DateTime? // 下次分析到期（通常 7-30 天）
+  result          String   @default("PASSED")
+  analyst         String?
+  remarks         String?
+  createdAt       DateTime @default(now())
+
+  @@index([tankId, analysisDate])
+  @@index([result, nextDueDate])
+}
+
+/// NDT 人员资格记录（NADCAP AC7110/7112）
+model NdtPersonnelRecord {
+  id              String   @id @default(uuid())
+  recordNo        String   @unique
+  personName      String
+  employeeNo      String   // 工号
+  method          String   // NDT 方法：RT/UT/MT/PT/ET
+  level           String   // 资格等级：1/2/3
+  certificationNo String   // 资格证书号
+  qualifiedDate   DateTime
+  expiryDate      DateTime // 证书到期日（通常 3 年）
+  /// 视力检查日期（ISO 11484，年度）
+  visionTestDate  DateTime?
+  /// 适用标准（如 SNT-TC-1A / EN 4179）
+  standard        String?
+  result          String   @default("ACTIVE") // ACTIVE / EXPIRED / SUSPENDED
+  remarks         String?
+  createdAt       DateTime @default(now())
+
+  @@index([personName, method])
+  @@index([expiryDate])
+}
+
 model Material {
   id            String        @id @default(uuid())
   code          String        @unique

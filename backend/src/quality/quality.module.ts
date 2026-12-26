@@ -12,12 +12,14 @@ import { CocController } from './coc.controller';
 import { CocService } from './coc.service';
 import { SpcController } from './spc.controller';
 import { SpcService } from './spc.service';
+import { NadcapController } from './nadcap.controller';
+import { NadcapService } from './nadcap.service';
 import { CompanyModule } from '../company/company.module';
 
 @Module({
   imports: [PrismaModule, CommonModule, CompanyModule],
-  controllers: [QualityController, FaiController, IqcController, CocController, SpcController],
-  providers: [QualityService, FaiService, FaiPdfService, IqcService, CocService, SpcService],
+  controllers: [QualityController, FaiController, IqcController, CocController, SpcController, NadcapController],
+  providers: [QualityService, FaiService, FaiPdfService, IqcService, CocService, SpcService, NadcapService],
   exports: [IqcService, CocService],
 })
 export class QualityModule {}
