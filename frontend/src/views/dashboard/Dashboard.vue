@@ -61,6 +61,29 @@
       </el-col>
     </el-row>
 
+    <!-- NADCAP 到期预警 -->
+    <el-card v-if="nadcapAlerts.length > 0" class="nadcap-alert-card" shadow="hover">
+      <template #header>
+        <span style="color: #E6A23C">⚠️ NADCAP 合规到期预警（30天内）</span>
+      </template>
+      <el-table :data="nadcapAlerts" size="small" :max-height="200">
+        <el-table-column prop="category" label="类别" width="120">
+          <template #default="{ row }">
+            <el-tag size="small">{{ categoryLabel(row.category) }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="recordNo" label="记录编号" width="200" />
+        <el-table-column prop="expiryDate" label="到期日期" width="120">
+          <template #default="{ row }">
+            <span :style="{ color: daysUntil(row.expiryDate) <= 7 ? '#F56C6C' : '#E6A23C', fontWeight: 'bold' }">
+              {{ row.expiryDate.slice(0, 10) }}（剩 {{ daysUntil(row.expiryDate) }} 天）
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="detail" label="详情" show-overflow-tooltip />
+      </el-table>
+    </el-card>
+
     <el-row :gutter="20" class="chart-row">
       <el-col :span="16">
         <el-card>
@@ -210,6 +233,7 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { dashboardApi } from '../../api'
+import api from '../../api'
 import dayjs from 'dayjs'
 
 interface Stats {
@@ -250,6 +274,35 @@ interface Activity {
   type: string
   message: string
   time: string
+}
+
+// ── NADCAP 到期预警 ──
+const nadcapAlerts = ref<any[]>([])
+
+function categoryLabel(cat: string): string {
+  const map: Record<string, string> = {
+    TUS: '炉温均匀性',
+    TANK: '槽液分析',
+    NDT: 'NDT人员',
+  }
+  return map[cat] || cat
+}
+
+function daysUntil(dateStr: string): number {
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const target = new Date(dateStr)
+  target.setHours(0, 0, 0, 0)
+  return Math.ceil((target.getTime() - today.getTime()) / 86400000)
+}
+
+async function loadNadcapAlerts() {
+  try {
+    const resp = await api.get('/nadcap/expiring', { params: { daysAhead: 30 } })
+    nadcapAlerts.value = resp.data || []
+  } catch {
+    nadcapAlerts.value = []
+  }
 }
 
 const stats = ref<Stats>({
@@ -357,12 +410,17 @@ async function fetchData() {
 
 onMounted(() => {
   fetchData()
+  loadNadcapAlerts()
 })
 </script>
 
 <style scoped>
 .dashboard {
   padding: 0;
+}
+.nadcap-alert-card {
+  margin-bottom: 20px;
+  border-left: 4px solid #E6A23C;
 }
 .stats-row {
   margin-bottom: 20px;
