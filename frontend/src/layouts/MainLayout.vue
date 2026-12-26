@@ -196,6 +196,19 @@ onMounted(() => {
 
 const currentRoute = computed(() => {
   const name = route.name as string
+  // Quality 页面根据 tab 参数显示具体子项
+  if (name === 'Quality' && route.query.tab) {
+    const tabMap: Record<string, string> = {
+      inspections: '检验记录',
+      spc: 'SPC 过程能力',
+      ncr: '不合格品 NCR',
+      fai: '首件检验 FAI',
+      iqc: '来料检验 IQC',
+      trace: '批次追溯',
+      coc: '合格证明/假冒件',
+    }
+    return tabMap[route.query.tab as string] || '质量管理'
+  }
   const routeMap: Record<string, string> = {
     Dashboard: '首页',
     Customers: '客户管理',
