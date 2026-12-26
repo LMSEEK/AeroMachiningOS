@@ -59,6 +59,13 @@
           </template>
           <el-menu-item index="/production">生产订单</el-menu-item>
           <el-menu-item index="/gantt">排程甘特图</el-menu-item>
+        </el-sub-menu>
+
+        <el-sub-menu v-if="showProduction" index="quality">
+          <template #title>
+            <el-icon><Stamp /></el-icon>
+            <span>质量</span>
+          </template>
           <el-menu-item index="/quality">质量管理</el-menu-item>
           <el-menu-item index="/nadcap">NADCAP过程记录</el-menu-item>
         </el-sub-menu>
