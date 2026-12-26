@@ -94,7 +94,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import api from '../../api'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 
 const dateRange = ref<[Date, Date] | null>(null)
 const equipments = ref<any[]>([])
@@ -249,8 +249,20 @@ async function saveSchedule(id: string, start: string, end: string, equipmentId?
     })
     ElMessage.success('排程已更新')
     loadData()
-  } catch (e) {
-    ElMessage.error('排程更新失败')
+  } catch (err: any) {
+    if (err?.response?.status === 409) {
+      const conflicts = err.response.data?.conflicts || []
+      const list = conflicts.map((c: any) =>
+        `${c.workOrderNo}（${new Date(c.start).toLocaleDateString()} - ${new Date(c.end).toLocaleDateString()}）`
+      ).join('\n')
+      ElMessageBox.alert(
+        `⚠️ ${err.response.data?.message || '排程冲突'}\n\n冲突工单：\n${list}\n\n请更换设备或调整时间段。`,
+        '排程冲突',
+        { type: 'warning', confirmButtonText: '知道了' }
+      )
+    } else {
+      ElMessage.error('排程更新失败')
+    }
   }
 }
 

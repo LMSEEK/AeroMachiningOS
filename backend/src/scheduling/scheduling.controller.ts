@@ -1,4 +1,4 @@
-import { Controller, Get, Put, Param, Body, Query } from '@nestjs/common';
+import { Controller, Get, Put, Param, Body, Query, HttpException, HttpStatus } from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -64,15 +64,52 @@ export class SchedulingController {
     @Param('id') id: string,
     @Body() body: { scheduledStart: string; scheduledEnd: string; equipmentId?: string },
   ) {
+    const start = new Date(body.scheduledStart)
+    const end = new Date(body.scheduledEnd)
+
+    // 确定目标设备
+    let equipmentId = body.equipmentId
+    if (!equipmentId) {
+      const current = await this.prisma.workOrder.findUnique({ where: { id }, select: { equipmentId: true } })
+      equipmentId = current?.equipmentId || undefined
+    }
+
+    // 冲突检测：同设备 + 时间重叠 + 非自身 + 有排程时间
+    if (equipmentId) {
+      const conflicts = await this.prisma.workOrder.findMany({
+        where: {
+          id: { not: id },
+          equipmentId,
+          scheduledStart: { not: null },
+          scheduledEnd: { not: null },
+          AND: [
+            { scheduledStart: { lt: end } },
+            { scheduledEnd: { gt: start } },
+          ],
+        },
+        select: { id: true, workOrderNo: true, scheduledStart: true, scheduledEnd: true, status: true },
+      })
+      if (conflicts.length > 0) {
+        throw new HttpException(
+          {
+            message: `排程冲突：该设备此时间段已被 ${conflicts.length} 个工单占用`,
+            conflicts: conflicts.map(c => ({
+              workOrderNo: c.workOrderNo,
+              start: c.scheduledStart,
+              end: c.scheduledEnd,
+              status: c.status,
+            })),
+          },
+          HttpStatus.CONFLICT,
+        )
+      }
+    }
+
     const updated = await this.prisma.workOrder.update({
       where: { id },
-      data: {
-        scheduledStart: new Date(body.scheduledStart),
-        scheduledEnd: new Date(body.scheduledEnd),
-        equipmentId: body.equipmentId || undefined,
-      },
+      data: { scheduledStart: start, scheduledEnd: end, equipmentId: equipmentId || undefined },
       select: { id: true, workOrderNo: true, scheduledStart: true, scheduledEnd: true, equipmentId: true },
-    });
-    return { success: true, data: updated };
+    })
+    return { success: true, data: updated }
   }
 }
