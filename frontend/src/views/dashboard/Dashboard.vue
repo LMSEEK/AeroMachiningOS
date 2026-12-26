@@ -65,6 +65,9 @@
     <el-card v-if="nadcapAlerts.length > 0" class="nadcap-alert-card" shadow="hover">
       <template #header>
         <span style="color: #E6A23C">⚠️ NADCAP 合规到期预警（30天内）</span>
+        <span style="margin-left: 12px; font-size: 13px; color: #909399">
+          TUS {{ tusCount }} 项 / 槽液 {{ tankCount }} 项 / NDT人员 {{ ndtCount }} 人
+        </span>
       </template>
       <el-table :data="nadcapAlerts" size="small" :max-height="200">
         <el-table-column prop="category" label="类别" width="120">
@@ -231,7 +234,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { dashboardApi } from '../../api'
 import api from '../../api'
 import dayjs from 'dayjs'
@@ -278,6 +281,9 @@ interface Activity {
 
 // ── NADCAP 到期预警 ──
 const nadcapAlerts = ref<any[]>([])
+const tusCount = computed(() => nadcapAlerts.value.filter(a => a.category === 'TUS').length)
+const tankCount = computed(() => nadcapAlerts.value.filter(a => a.category === 'TANK').length)
+const ndtCount = computed(() => nadcapAlerts.value.filter(a => a.category === 'NDT').length)
 
 function categoryLabel(cat: string): string {
   const map: Record<string, string> = {
@@ -299,7 +305,19 @@ function daysUntil(dateStr: string): number {
 async function loadNadcapAlerts() {
   try {
     const resp = await api.get('/nadcap/expiring', { params: { daysAhead: 30 } })
-    nadcapAlerts.value = resp.data || []
+    const data = resp.data || {}
+    // 把三类数据合并成统一数组
+    const alerts: any[] = []
+    ;(data.tus || []).forEach((r: any) => alerts.push({
+      category: 'TUS', recordNo: r.recordNo, expiryDate: r.nextDueDate, detail: `炉台 ${r.furnaceId} · 结果 ${r.result}`,
+    }))
+    ;(data.tanks || []).forEach((r: any) => alerts.push({
+      category: 'TANK', recordNo: r.recordNo, expiryDate: r.nextDueDate, detail: `槽体 ${r.tankId} · 结果 ${r.result}`,
+    }))
+    ;(data.ndt || []).forEach((r: any) => alerts.push({
+      category: 'NDT', recordNo: r.recordNo, expiryDate: r.expiryDate, detail: `${r.personName} · ${r.method}`,
+    }))
+    nadcapAlerts.value = alerts
   } catch {
     nadcapAlerts.value = []
   }
