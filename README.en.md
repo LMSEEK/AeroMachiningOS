@@ -6,7 +6,7 @@
 [![NestJS](https://img.shields.io/badge/NestJS-10-E0234E.svg)](https://nestjs.com/)
 [![Vue](https://img.shields.io/badge/Vue-3.4-42b883.svg)](https://vuejs.org/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-336791.svg)](https://www.postgresql.org/)
-[![Coverage](https://img.shields.io/badge/statements-89.87%25_-branches-82.23%25-8cc.svg)](https://github.com/LMSEEK/AeroMachiningOS)
+[![Coverage](https://img.shields.io/badge/statements-89.52%25_-branches-82.28%25-8cc.svg)](https://github.com/LMSEEK/AeroMachiningOS)
 
 **End-to-end ERP / MES / QMS for aerospace precision machining shops.**
 

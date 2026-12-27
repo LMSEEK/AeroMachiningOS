@@ -153,6 +153,9 @@ describe('ProcurementService', () => {
           findUnique: jest.fn().mockResolvedValue(po),
           update: jest.fn().mockResolvedValue({ ...po, status: 'SUBMITTED' }),
         },
+        purchaseOrderItem: {
+          findMany: jest.fn().mockResolvedValue([{ quantity: 10, unitPrice: 1000 }]),
+        },
       };
       const { svc } = makeService(prisma);
       await svc.submitPurchaseOrder('po1', 'u1');
@@ -166,7 +169,7 @@ describe('ProcurementService', () => {
         purchaseOrder: { findUnique: jest.fn().mockResolvedValue({ id: 'po1', status: 'CREATED', items: [] }) },
       };
       const { svc } = makeService(prisma);
-      await expect(svc.approvePurchaseOrder('po1', 'u1')).rejects.toThrow('仅已提交');
+      await expect(svc.approvePurchaseOrder('po1', 'u1')).rejects.toThrow('不可审批');
     });
 
     it('无明细审批抛 BadRequestException', async () => {
