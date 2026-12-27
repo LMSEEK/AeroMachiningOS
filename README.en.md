@@ -241,6 +241,25 @@ Before submitting:
 
 ---
 
+## 💼 Commercial edition & support
+
+This repository is the **open-source core** of AeroMachiningOS (MIT) — it already runs the complete aerospace-compliance business loop.
+
+If your shop also needs these **production-grade capabilities**, we offer a commercial edition and implementation services:
+
+| Capability | Description |
+|-----------|-------------|
+| 📱 **Mobile PWA** | phone work reporting, inter-operation handoff, inspection entry, real-time manager dashboard (incl. iOS) |
+| 📐 **Drawing-change bubble comparison** | diff markers between old/new drawings, key characteristics & dimensions annotated on drawings |
+| 🏭 **Multi-machine / multi-shop deployment** | concurrency testing, high availability, ERP integration (Kingdee / Yonyou) |
+| 🛠️ **Implementation & customization** | go-live, training, process-route customization, audit accompaniment |
+
+> The open-source core is free forever. Commercial capabilities fund continued maintenance — your support feeds back into the open-source core.
+
+For needs or partnership: open an Issue or contact the maintainer.
+
+---
+
 ## 📄 License
 
 [MIT](./LICENSE) © AeroMachiningOS Contributors
