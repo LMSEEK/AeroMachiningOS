@@ -151,6 +151,10 @@ graph LR
 
 ## 🚀 Quick start
 
+> 👉 **Want it running in 5 minutes? See [QUICKSTART.md](./QUICKSTART.md)** (clone-friendly, exact commands, no Docker).
+
+Below are the two full deployment options.
+
 ### Option A: Docker Compose (production recommended)
 
 ```bash

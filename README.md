@@ -151,6 +151,10 @@ graph LR
 
 ## 🚀 快速开始
 
+> 👉 **想 5 分钟跑起来看效果？看 [QUICKSTART.md](./QUICKSTART.md)**（clone 友好、命令精确、零 Docker）。
+
+下面是两种完整部署方式。
+
 ### 方式一：Docker Compose（推荐生产）
 
 ```bash
