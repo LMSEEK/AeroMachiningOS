@@ -123,26 +123,25 @@ AeroMachiningOS 要解决的就是这个缝——把航空合规证据链做成�
 ```mermaid
 graph LR
     subgraph Frontend
-        A1[Vue 3 + Element Plus]
+        A1["Vue 3 + Element Plus"]
     end
     subgraph Backend
-        B1[NestJS · JWT · RBAC · 限流]
-        B2[34 REST Controllers · Swagger]
-        B3[Common 审计 · 签名 · 质量门禁 · 编号]
-        B4[Prisma ORM · 67 Models]
+        B1["NestJS · JWT · RBAC · RateLimit"]
+        B2["34 REST Controllers · Swagger"]
+        B3["Common: Audit · Sign · QualityGate"]
+        B4["Prisma ORM · 67 Models"]
     end
     subgraph Data
-        C[(PostgreSQL)]
+        C[("PostgreSQL")]
     end
     subgraph Infra
-        D[(Redis 限流)] -.-> B1
-        E[(MinIO 附件)] -.-> B2
+        D[("Redis")]
+        E[("MinIO")]
     end
-    A1 -->|axios / 3000| B1
-    B2 --> B3 --> B4 --> C
-    style Frontend fill:#e3f2fd,stroke:#1976d2
-    style Backend  fill:#fce4ec,stroke:#c2185b
-    style Data     fill:#fff3e0,stroke:#ef6c00
+    A1 --> B1
+    B1 --> B2 --> B3 --> B4 --> C
+    D -.-> B1
+    E -.-> B2
 ```
 
 **Docker Compose 生产部署（6 服务）**：`postgres` · `redis` · `minio` · `minio-init` · `backend` · `web(nginx)`

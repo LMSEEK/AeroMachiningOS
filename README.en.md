@@ -123,26 +123,25 @@ The **same** gate logic is shared by auto-completion-on-report, inspection appro
 ```mermaid
 graph LR
     subgraph Frontend
-        A1[Vue 3 + Element Plus]
+        A1["Vue 3 + Element Plus"]
     end
     subgraph Backend
-        B1[NestJS · JWT · RBAC · rate-limit]
-        B2[34 REST Controllers · Swagger]
-        B3[Common audit · signature · quality gate · numbering]
-        B4[Prisma ORM · 67 Models]
+        B1["NestJS · JWT · RBAC · RateLimit"]
+        B2["34 REST Controllers · Swagger"]
+        B3["Common: Audit · Sign · QualityGate"]
+        B4["Prisma ORM · 67 Models"]
     end
     subgraph Data
-        C[(PostgreSQL)]
+        C[("PostgreSQL")]
     end
     subgraph Infra
-        D[(Redis)] -.-> B1
-        E[(MinIO)] -.-> B2
+        D[("Redis")]
+        E[("MinIO")]
     end
-    A1 -->|axios / 3000| B1
-    B2 --> B3 --> B4 --> C
-    style Frontend fill:#e3f2fd,stroke:#1976d2
-    style Backend  fill:#fce4ec,stroke:#c2185b
-    style Data     fill:#fff3e0,stroke:#ef6c00
+    A1 --> B1
+    B1 --> B2 --> B3 --> B4 --> C
+    D -.-> B1
+    E -.-> B2
 ```
 
 **Docker Compose production (6 services)**: `postgres` · `redis` · `minio` · `minio-init` · `backend` · `web(nginx)`
