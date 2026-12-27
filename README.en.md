@@ -7,30 +7,98 @@
 [![Vue](https://img.shields.io/badge/Vue-3.4-42b883.svg)](https://vuejs.org/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-336791.svg)](https://www.postgresql.org/)
 [![Coverage](https://img.shields.io/badge/statements-89.87%25_-branches-82.23%25-8cc.svg)](https://github.com/LMSEEK/AeroMachiningOS)
-[![Docker](https://img.shields.io/badge/docker-compose-yes-2496ED.svg)](https://www.docker.com/)
 
-**End-to-end ERP / MES / QMS for aerospace precision machining companies**, covering the full business cycle from inquiry → quote → order → production → inspection → delivery, plus supplier quality (SCAR / NADCAP), gauge calibration, and statistical process control (SPC).
+**End-to-end ERP / MES / QMS for aerospace precision machining shops.**
 
-> v1.1.0 released · v1.2.0 candidate pending acceptance (seven delivery document types / company profile / public verification / controlled stamps)
+This is not just a scheduling tool — it turns the **compliance demands of the AS9100 aerospace quality management system** (First Article Inspection, Nonconformance control, serialized traceability, certificates of conformity, audit evidence chains) into a ready-to-run business loop.
 
 ---
 
-## ✨ Feature Highlights
+## Why this exists
 
-| Area | Capabilities | Status |
-|------|-------------|:------:|
-| **Sales** | RFQ → Quote → SalesOrder → Shipment chain; multi-currency; order cockpit | ✅ |
-| **Production** | ProductionOrder / WorkOrder decomposition; multi-level BOM; routing; progress reporting | ✅ |
-| **Procurement** | PurchaseOrder; supplier ASL / NADCAP approval; outsourcing; payables | ✅ |
-| **Quality** | IQC / In-Process / Final Inspection; SCAR 8D closure; NCR; auto CoC | ✅ |
-| **SPC** | X̄/R control charts; process capability (Cp/Cpk/Pp/Ppk); alerting rules; trend | ✅ |
-| **Gauges** | Master list; calibration-cycle reminders; calibration records; scrap flow; overdue stats | ✅ |
-| **Inventory** | Multi-lot / serial numbers; DFARS / suspicious-part flags; transactions; safety stock; basic MRP | ✅ |
-| **Compliance** | Full audit trail; electronic signature (Signature / Witness); JWT + RBAC; data-retention policies | ✅ |
-| **Deliverables** | 7 aerospace bilingual PDFs: CoC, Inspection Report, FAI, Material Certificate, NCR, Delivery Note, Packing List; configurable company branding/LOGO, copy QR codes with SHA-256 verification, revocation, and controlled stamping; authorized on-demand downloads work without MinIO | ✅ |
-| **API Docs** | Swagger / OpenAPI at `/api/docs` | ✅ |
-| **Email Alerting** | SCAR overdue / gauge calibration due / material expiry, scheduled scan + mail | ⬜ Deferred |
-| **FAIR / NADCAP / ECN / MRP-CRP** | Data models reserved | ⬜ Planned |
+The hardest part of aerospace precision machining is not **"making the part"** — it's **"being able to prove how you made it."**
+
+- When a customer audits your shop, they expect you to pull, within ~30 minutes: the First Article Inspection report (FAI / AS9102), material certificates, lot traceability records, NCR disposition records, and the CoC for a given batch.
+- NADCAP special-process accreditation (heat treat, surface treatment, NDT) demands traceable, proactive tracking of tank solution analysis, Furnace Temperature Uniformity Surveys (TUS), and NDT personnel qualifications.
+- When a quality issue surfaces, you must trace from a single serial number back to: which material lot, which machine, which operator, which inspection record, which shipment.
+
+In reality, many aerospace tier-n shops run on **"ERP for bookkeeping + Excel for inspection records + paper traveler cards"** — scrambling to backfill documents before audits.
+
+AeroMachiningOS fills that gap: it makes the aerospace compliance evidence chain a native software capability, so small precision-machining shops can actually afford and run it.
+
+---
+
+## How the AS9100 compliance logic lands
+
+### 1. Nonconformance control (NCR / MRB closed loop)
+
+```
+Inspection rejects a part → auto-generate NCR (OPEN)
+  → MRB review picks a disposition (REWORK / REPAIR / USE_AS_IS / SCRAP)
+  → REWORK/REPAIR: must link a rework work-order AND pass reinspection (or be waived) before close
+  → Close: electronic signature + audit trail
+```
+
+**Key design**: an NCR is not "log it and move on" — it's gated by a state machine. Without MRB disposition, without a linked rework order, without a passed reinspection, the system **refuses to close**. This is exactly AS9100 §8.7 control of nonconforming outputs.
+
+### 2. Serial-number full-lifecycle traceability (ProductUnit)
+
+One unique SN per serialized product, across its whole life:
+
+```
+In-process (IN_PROCESS) → Completed (COMPLETED) → Shipped (SHIPPED) → or Scrapped (SCRAPPED)
+```
+
+- **Forward trace**: Production order → work order → serial number → shipment → which customer received it.
+- **Reverse trace**: A returned SN instantly reverses to — which material lot (MaterialLot), which machine, which inspection record, who shipped it. During an audit, type in one serial number and the timeline page renders the full chain.
+
+### 3. Delivery certificates & document evidence chain (CoC + PDF verification)
+
+Seven bilingual aerospace PDFs travel with every shipment (CoC, inspection report, FAI, material certificate, closed NCR, delivery note, packing list):
+
+- Every download mints an **independent copy number + QR code + SHA-256 issuance record**.
+- The receiver visits a public verification page `https://<domain>/verify/<copy-no>` — no login needed — to verify authenticity and detect any post-issuance tampering.
+- An admin can revoke a copy (with a reason, written to audit) — but revocation **does not block re-issuing a fresh copy**, matching controlled-document logic.
+
+### 4. NADCAP special-process monitoring
+
+- Tank solution analysis (chemical processing), Furnace Temperature Uniformity (TUS), NDT personnel qualification certificates.
+- Items due within 30 days surface automatically on the Dashboard — no manual calendar watching.
+- The system tracks the key items that decide your next NADCAP recert audit.
+
+### 5. Quality gate
+
+Reported quantities, key characteristics, mandatory inspection operations are **hard release gates**, not optional reminders:
+
+- Reported quantity (good + defect) hasn't reached planned quantity → completion is refused.
+- Mandatory inspection operation without a PASSED / WAIVED record → completion is refused.
+- Not all key characteristics inspected and passed → completion is refused.
+
+The **same** gate logic is shared by auto-completion-on-report, inspection approval, and shipment release — so every entry point judges consistently.
+
+### 6. Compliance foundation: audit log + e-signature + RBAC
+
+- **Full audit trail**: who, when, changed what from what to what — permanently logged.
+- **Electronic signature**: critical actions (closing an NCR, releasing a shipment) require a password re-signature, satisfying AS9100's "traceable accountability".
+- **RBAC**: admin / quality / planner / purchaser / viewer — different menus and buttons per role.
+
+---
+
+## ✨ Capability overview
+
+| Domain | Core capability | Compliance anchor |
+|--------|----------------|:-----------------:|
+| **Sales chain** | RFQ → Quote → SalesOrder → Shipment; multi-currency | Traceable orders |
+| **Production** | Work-order explosion, routing, reporting, completion; **scheduling Gantt** (drag / conflict detection / shift / equipment-fault) | Controlled WIP |
+| **Quality** | IQC / in-process / final inspection; SPC (X̄/R, Cp/Cpk); **NCR/MRB loop**; auto CoC | §8.7 nonconformance |
+| **First article** | AS9102 FAI report (Form 1/2/3 data model) | §8.5.1 FAI |
+| **Traceability** | Lot + serial-number bidirectional timeline | §8.5.2 identification & traceability |
+| **Deliverables** | 7 bilingual aerospace PDFs + copy QR + SHA-256 verification + controlled stamp | Delivery evidence chain |
+| **NADCAP** | Tank solution / TUS / NDT personnel expiry alerts | Special-process accreditation |
+| **Gauge calibration** | Auto cycle reminders, overdue statistics | Measurement-resource control |
+| **Procurement** | Amount-tiered approval (<5k auto / 5k-50k supervisor / ≥50k GM) | Internal control |
+| **Suppliers** | ASL admission, NADCAP status, SCAR 8D loop | §8.4 external provision |
+| **Foundation** | Audit log / e-signature / JWT+RBAC / retention policy | Generic system requirements |
 
 ---
 
@@ -39,254 +107,122 @@
 ```mermaid
 graph LR
     subgraph Frontend
-        A1[MainLayout + Router]
-        A2[31 business views]
-        A3[Pinia store]
+        A1[Vue 3 + Element Plus]
     end
     subgraph Backend
-        B1[Auth · JWT · RBAC · rate limit]
-        B2[34 REST Controllers]
-        B3[Common audit · signature · numbering · gate]
+        B1[NestJS · JWT · RBAC · rate-limit]
+        B2[34 REST Controllers · Swagger]
+        B3[Common audit · signature · quality gate · numbering]
         B4[Prisma ORM · 67 Models]
     end
     subgraph Data
-        C[(PostgreSQL aeromachining DB)]
+        C[(PostgreSQL)]
     end
     subgraph Infra
-        D[Redis login throttle]
-        E[MinIO attachments / certs]
+        D[(Redis)] -.-> B1
+        E[(MinIO)] -.-> B2
     end
     A1 -->|axios / 3000| B1
-    A2 -->|axios / 3000| B2
     B2 --> B3 --> B4 --> C
-    B1 -.->|optional| D
-    B2 -.->|optional| E
     style Frontend fill:#e3f2fd,stroke:#1976d2
     style Backend  fill:#fce4ec,stroke:#c2185b
     style Data     fill:#fff3e0,stroke:#ef6c00
-    style Infra    fill:#e8f5e9,stroke:#388e3c
 ```
 
-**Docker Compose production stack (6 services)**: `postgres` · `redis` · `minio` · `minio-init` · `backend` · `web(nginx)`
+**Docker Compose production (6 services)**: `postgres` · `redis` · `minio` · `minio-init` · `backend` · `web(nginx)`
 
 ---
 
-## 🧩 Tech Stack
+## 🚀 Quick start
 
-| Layer | Tech | Version |
-|-------|------|---------|
-| Frontend | Vue · Vite · Element Plus · Pinia · TypeScript | 3.4 / 5 / 2.5 / 2.1 / 5.8 |
-| Backend | NestJS · Prisma · Passport-JWT · Class-Validator · PDFKit | 10 / 5.12 / 4 / 0.14 / 0.21 |
-| Data | PostgreSQL · Redis · MinIO | 16 · 7 · latest |
-| Testing | Jest (backend) · Vitest (frontend) · Supertest | 29 · 3 · 6 |
-| Quality Gates | GitHub Actions CI · branch coverage ≥ 80% · Docs Gate | — |
-| Deployment | Docker Compose · Nginx · self-signed HTTPS | — |
-
----
-
-## 📁 Repository Layout
-
-```
-AeroMachiningOS/
-├── backend/                    # NestJS API (port 3000)
-│   ├── src/
-│   │   ├── auth/               # Login / JWT / rate limit
-│   │   ├── common/             # Audit · signature · numbering · gate · alert webhook
-│   │   ├── master-data/        # Customer · Supplier · Material · Product · Equipment · WorkCenter · Gauge
-│   │   ├── rfq/ · quote/ · sales-order/ · shipment/   # Sales chain
-│   │   ├── procurement/ · outsourcing/                 # Purchase / Outsourcing
-│   │   ├── production/ · work-orders/                  # Production
-│   │   ├── inventory/ · mrp/                           # Inventory / MRP
-│   │   ├── quality/          # IQC · Inspection · SPC · CoC · FAI
-│   │   ├── gauges/           # Gauge calibration
-│   │   ├── engineering/ · finance/ · storage/ · traceability/
-│   │   ├── company/          # Company profile · public verification · revocation
-│   │   ├── prisma/           # Prisma module
-│   │   └── main.ts · app.module.ts
-│   ├── prisma/
-│   │   ├── schema.prisma     # 67 models
-│   │   ├── migrations/       # Postgres migrations
-│   │   ├── legacy-sqlite-migrations/   # Historical SQLite migrations (deprecated)
-│   │   └── seed.ts           # Admin seed + demo business data
-│   └── scripts/
-│       ├── backup-db.mjs     # Transactional Prisma → JSON full backup
-│       ├── restore-db.mjs    # Restore + per-table row verification
-│       ├── migrate-sqlite-to-postgres.mjs   # One-off SQLite → Postgres migration
-│       └── AeroMachiningOS-API-Test.postman_collection.json
-├── frontend/                   # Vue 3 SPA (port 5173 dev / 80 prod)
-│   └── src/
-│       ├── views/            # 31 business views
-│       ├── router/ · stores/ · api/ · layouts/
-│       └── types/
-├── docker-compose.yml          # Production orchestration
-├── .env.example                # Root (docker compose variables)
-├── backend/.env.example        # Backend local-run variables
-├── deploy/                     # Production ops (secrets / certs / crontab)
-├── docs/
-│   ├── architecture/          # System / Module map / ER
-│   ├── deployment/            # Docker / Backup-restore / Production checklist
-│   ├── opens/                 # ROADMAP · KNOWN-ISSUES · TECH-DEBT
-│   ├── versions/              # v1.0.0 / v1.1.0 / v1.2.0 release notes
-│   └── CHANGELOG.md
-└── .github/workflows/          # CI · Docs Gate
-```
-
----
-
-## 🚀 Getting Started
-
-### Option 1: Docker Compose (recommended for production)
+### Option A: Docker Compose (production recommended)
 
 ```bash
-# 1. Copy templates
 cp .env.production.example .env
 cp backend/.env.example backend/.env
-# Edit .env — change at least POSTGRES_PASSWORD / JWT_SECRET / MINIO_ROOT_PASSWORD
+# set strong passwords: POSTGRES_PASSWORD / JWT_SECRET / MINIO_ROOT_PASSWORD
 
-# 2. Generate secrets (one time)
-bash deploy/gen-secrets.sh
-
-# 3. Start
+bash deploy/gen-secrets.sh      # one-time secrets
 docker compose up -d --build
-
-# 4. Check service health
 docker compose ps
 ```
 
-Once healthy:
-
 | Service | URL |
 |---------|-----|
-| Web UI | `http://<host>/` or HTTPS |
-| API root | `http://<host>:3000/` |
+| Frontend | `http://<host>/` |
+| Backend API | `http://<host>:3000/` |
 | Swagger | `http://<host>:3000/api/docs` |
-| MinIO Console | `http://<host>:9001/` |
 
-### Option 2: Local development (Windows / macOS / Linux)
+### Option B: Local development (Windows / macOS / Linux)
 
-Prerequisites: **Node.js ≥ 22** · **PostgreSQL 16** · (optional) Redis / MinIO.
+Prereqs: **Node.js ≥ 22** · **PostgreSQL 16** · (optional) Redis / MinIO.
 
 ```powershell
-# Windows PowerShell
-# 1. Enter backend
 cd backend
-
-# 2. Install dependencies (pnpm preferred)
-pnpm install      # or npm install
-
-# 3. Copy env template
-Copy-Item .env.example .env
-# Edit .env: point DATABASE_URL at your local Postgres; set JWT_SECRET to a long random string;
-# leave MINIO empty if not configured — delivery docs will gracefully skip object-storage attachment.
-
-# 4. Prisma migrate + generate + seed
+pnpm install                       # or npm install
+Copy-Item .env.example .env        # edit DATABASE_URL / JWT_SECRET
 npx prisma migrate deploy
 npx prisma generate
-npx prisma db seed
+npx prisma db seed                 # init admin + demo data
 
-# 5. Start backend (port 3000)
-npm run start:dev
+npm run start:dev                  # backend :3000
 
-# 6. New terminal — start frontend (port 5173)
 cd ../frontend
-pnpm install        # or npm install
-npm run dev
+pnpm install
+npm run dev                        # frontend :5173
 ```
 
-Open `http://localhost:5173` in your browser, Swagger at `http://localhost:3000/api/docs`.
+Open `http://localhost:5173`, Swagger at `http://localhost:3000/api/docs`.
 
-### Default admin account
+### Default accounts
 
-| Field | Value | Note |
-|-------|-------|------|
-| Username | `admin` | created by seed |
-| Initial password | **Dev**: set in `backend/.env` as `ADMIN_INITIAL_PASSWORD` (applied on first `prisma db seed`). **Production**: leave blank and a random password is generated and printed to the backend log. | change after first login |
+| Role | Purpose |
+|------|---------|
+| `admin` | Full access (password in `backend/.env` `ADMIN_INITIAL_PASSWORD`; production auto-generates a random one printed to the log) |
+| `quality` / `planner` / `purchaser` / `viewer` | RBAC demo accounts, each sees quality / planning / procurement / read-only menus |
 
-> ⚠️ **Never hardcode real passwords in public repositories or docs.** All sensitive values must be injected via `.env` or Docker secrets.
-
----
-
-## 🛠️ Database Backup & Restore
-
-Transactional Postgres backup / restore scripts are built in, exported as JSON (crash-consistent snapshot via Prisma transaction):
-
-```bash
-cd backend
-npm run db:backup    # → backups/postgres-<dbname>-<timestamp>.json
-npm run db:restore backups/postgres-xxx.json --yes   # without --yes prints plan and exits
-```
-
-⚠️ **Project rule: always back up before any database change; verify per-table row counts after restore**. See [`docs/deployment/BACKUP-RESTORE.md`](./docs/deployment/BACKUP-RESTORE.md).
+> ⚠️ In production: change default passwords, set a strong JWT_SECRET, and configure the verification-page URL to a public HTTPS address.
 
 ---
 
-## 🏢 Company Branding, PDF Verification & Controlled Stamping
+## 🛠️ Tech stack
 
-### Company profile
-
-An administrator can open **System → Company Profile & Stamp** to maintain bilingual company names/addresses, phone, email, website, LOGO, and stamp image. The system never invents these values; missing fields remain neutral placeholders on the PDF. LOGO/stamp uploads must be genuine PNG/JPEG files up to 2 MB and are stored as database binary data, without MinIO. Regular signed-in users can read the text profile and the backend can use images internally during PDF generation, but cannot retrieve LOGO/stamp data URLs through the profile API.
-
-In production, set **Verification page base URL** to a public HTTPS URL such as `https://your-domain.com/verify`; a site root or full copy URL is also accepted. When the company URL is blank, the backend uses `FRONTEND_BASE_URL`; if neither is configured, issuance fails with a configuration error instead of trusting an arbitrary request origin. Only non-production environments may derive the URL from the request `Origin`, with `http://localhost:5173` as the final development fallback; that fallback must not be used for real deliveries.
-
-### Copy verification and revocation
-
-- Every authorized download of the seven delivery document types creates an independent `DV-YYYYMMDD-random` copy number, QR code, and SHA-256 issuance record. Repeated downloads of the same business file are separate copies. Delivery notes and packing lists downloaded before release are marked `DRAFT` and only support draft-integrity checks, not proof of formal release; released documents have `VALID` status.
-- Recipients can open `https://<frontend-host>/verify/<copy-number>` without signing in to check issuance/revocation status and upload the **original electronic PDF** for hash comparison. Public responses exclude customer, product, quantity, price, internal issuer, and stored hash values.
-- In the shipment **Documents/Release** drawer, administrators can inspect copies, revoke one copy, or revoke all non-revoked copies (including drafts) matching shipment + document type + business document number. A 2–300 character reason and an audit record are required; repeated revocation is idempotent and does not add another status-change audit entry.
-- Download responses expose `X-Verification-No`, `X-PDF-SHA256`, and `X-Verification-Url`. If the verification record cannot be persisted, the PDF download fails rather than returning an unverifiable document.
-
-### Stamp conditions and limitations
-
-A stamp is drawn once in the template's fixed signature area only when **an image exists + the master switch is on + this download explicitly requests `stamp=true` + the shipment is RELEASED**. Drafts are never stamped. There is no smart stamp positioning and no verification of stamp ownership, authorization, or authenticity.
-
-> ⚠️ QR codes, copy numbers, and SHA-256 help verify system issuance, detect changes to the electronic PDF after issuance, and track revocation. They **cannot identify or prevent exact color photocopies, photographs, scanning, or copying, and are not a CA digital signature or trusted timestamp**. Important paper documents still require authorized signatures, physical stamps, cross-page seals, controlled printing, and delivery records.
-
-API summary: `GET/PATCH /company/profile`, `GET /company/verifications/shipment/:shipmentId`, `POST /company/verifications/:verificationNo/revoke`, `POST /company/verifications/revoke-document`, `GET /public/verify/:verificationNo`, and `POST /public/verify/:verificationNo/pdf`.
-
----
-
-## 📚 Documentation Index
-
-| Doc | Description |
-|-----|-------------|
-| [`docs/opens/ROADMAP.md`](./docs/opens/ROADMAP.md) | Release roadmap |
-| [`docs/CHANGELOG.md`](./docs/CHANGELOG.md) | Changelog |
-| [`docs/architecture/SYSTEM-OVERVIEW.md`](./docs/architecture/SYSTEM-OVERVIEW.md) | System architecture |
-| [`docs/architecture/DATABASE-ER.md`](./docs/architecture/DATABASE-ER.md) | DB ER diagram |
-| [`docs/architecture/MODULE-MAP.md`](./docs/architecture/MODULE-MAP.md) | Module dependency map |
-| [`docs/deployment/DOCKER-COMPOSE.md`](./docs/deployment/DOCKER-COMPOSE.md) | Docker deployment guide |
-| [`docs/deployment/BACKUP-RESTORE.md`](./docs/deployment/BACKUP-RESTORE.md) | Backup / restore |
-| [`docs/deployment/PRODUCTION-CHECKLIST.md`](./docs/deployment/PRODUCTION-CHECKLIST.md) | Production checklist |
-| [`docs/operations/MONITORING.md`](./docs/operations/MONITORING.md) | Monitoring |
-| [`docs/operations/TROUBLESHOOTING.md`](./docs/operations/TROUBLESHOOTING.md) | Troubleshooting |
-| [`docs/commercial/FEATURE-MATRIX.md`](./docs/commercial/FEATURE-MATRIX.md) | Feature matrix |
+| Layer | Tech |
+|-------|------|
+| Frontend | Vue 3 · Vite · Element Plus · Pinia · TypeScript |
+| Backend | NestJS · Prisma · Passport-JWT · Class-Validator · PDFKit |
+| Data | PostgreSQL 16 · Redis · MinIO |
+| Tests | Jest (backend ~930 tests) · Vitest (frontend ~40 tests) · Supertest |
+| Gates | CI branch coverage ≥ 80% · Docs Gate |
 
 ---
 
 ## 🗺️ Roadmap
 
-| Version | Theme | Status | Release Notes |
-|---------|-------|:------:|---------------|
-| v1.0.0 | Core business loop · production ready | ✅ | [v1.0.0/README.md](./docs/versions/v1.0.0/README.md) |
-| v1.1.0 | Swagger · SPC · Postgres migration · MinIO delivery docs | ✅ Released | [v1.1.0/README.md](./docs/versions/v1.1.0/README.md) |
-| v1.2.0 | Seven delivery document types · packaging · company profile · public verification · controlled stamps | 🟡 Candidate | [v1.2.0/README.md](./docs/versions/v1.2.0/README.md) |
-| v1.3.0 | AS9102 FAIR PDF · serial-unit timeline · ECN impact analysis · MRP/CRP | ⬜ Planned | — |
-| v2.0 | Multi-tenant SaaS · PWA · BI · compliance extensions | ⬜ Long-term | — |
+| Version | Theme | Status |
+|---------|------|:------:|
+| v1.2.0 | Seven delivery PDFs · company brand · public verification · controlled stamps | ✅ released |
+| v1.4.0 | Scheduling Gantt suite (drag / conflict / shift / equipment fault) · amount-tiered procurement approval · serial traceability timeline | ✅ |
+| v1.5.0 | **P1 drawing-change bubble compare** · **P2 mobile (phone reporting / operation transfer / boss dashboard / iOS)** · **P3 multi-machine concurrency field test** | ⬜ planned |
+| v2.0 | Multi-tenant SaaS · mobile PWA · BI · open API | ⬜ future |
 
-See [`docs/opens/ROADMAP.md`](./docs/opens/ROADMAP.md) for details.
+See [`docs/opens/ROADMAP.md`](./docs/opens/ROADMAP.md).
 
 ---
 
 ## 🤝 Contributing
 
-Issues and PRs welcome. Before submitting:
+Issues and PRs welcome. This project especially needs people with hands-on **aerospace quality (AS9100 / NADCAP) experience** — code is easy, the shop-floor compliance details are hard.
 
-1. Keep branch coverage ≥ 80% (CI gate enforces it)
-2. For user-visible changes, update `docs/CHANGELOG.md` (CI Docs Gate)
-3. Before DB changes, back up first; after migration, verify per-table row counts (team rule)
+Before submitting:
+1. Branch coverage ≥ 80% (CI gate enforced)
+2. User-visible changes: update `docs/CHANGELOG.md` (CI Docs Gate)
+3. Before any DB change: back up first, then verify row counts table by table after migration
 
 ---
 
 ## 📄 License
 
 [MIT](./LICENSE) © AeroMachiningOS Contributors
+
+> This project started with one goal: let precision-machining shops that currently rely on paper traveler cards to survive customer audits, finally own a system that can present real evidence when audited. If you're in this industry — let's make it solid together.
