@@ -28,6 +28,22 @@ AeroMachiningOS 要解决的就是这个缝——把航空合规证据链做成�
 
 ---
 
+## 界面预览
+
+**Dashboard · NADCAP 合规到期预警**（槽液分析 FAILED 剩 2 天、NDT 人员证书剩 3 天，系统自动盯住特殊过程复审项）
+
+![Dashboard 首页与 NADCAP 合规到期预警](./screenshots/01-dashboard.jpg)
+
+**生产排程甘特图**（拖拽排期、设备故障标记、冲突检测、延期顺延）
+
+![生产排程甘特图](./screenshots/02-gantt.jpg)
+
+**序列号全链路追溯时间轴**（输入一个 SN，立刻反查工单创建 → 首件检验 → 外协回厂检验的完整证据链）
+
+![序列号全链路追溯时间轴](./screenshots/03-traceability.jpg)
+
+---
+
 ## 核心：AS9100 合规逻辑是怎么落地的
 
 ### 1. 不合格品控制（NCR / MRB 闭环）

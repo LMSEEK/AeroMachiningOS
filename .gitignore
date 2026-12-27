@@ -79,6 +79,10 @@ release/
 # 运行时数据
 dump.rdb
 screenshots/
+# README 公开预览图（已脱敏，允许入库）
+!screenshots/01-dashboard.jpg
+!screenshots/02-gantt.jpg
+!screenshots/03-traceability.jpg
 
 # 根目录预览 PDF（非交付文档）
 /*.pdf

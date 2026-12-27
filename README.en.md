@@ -28,6 +28,22 @@ AeroMachiningOS fills that gap: it makes the aerospace compliance evidence chain
 
 ---
 
+## Screenshots
+
+**Dashboard · NADCAP compliance expiry alerts** (tank solution FAILED with 2 days left, NDT personnel certificate with 3 days left — the system watches special-process recert items for you)
+
+![Dashboard with NADCAP expiry alerts](./screenshots/01-dashboard.jpg)
+
+**Scheduling Gantt chart** (drag scheduling, equipment-fault marking, conflict detection, shift)
+
+![Scheduling Gantt chart](./screenshots/02-gantt.jpg)
+
+**Serial-number full-lifecycle traceability timeline** (type in one SN, instantly reverse-trace work-order creation → first-article inspection → outsourcing-return inspection)
+
+![Serial-number traceability timeline](./screenshots/03-traceability.jpg)
+
+---
+
 ## How the AS9100 compliance logic lands
 
 ### 1. Nonconformance control (NCR / MRB closed loop)
